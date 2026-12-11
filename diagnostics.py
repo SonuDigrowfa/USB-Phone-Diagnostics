@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -15,12 +16,19 @@ BASE_DIR = Path(__file__).resolve().parent
 
 
 def find_tool(name: str) -> str | None:
-    """Locate adb or fastboot in local folders, Android SDK, or system PATH."""
+    """Locate adb or fastboot in bundled PyInstaller dir, local folders, Android SDK, or system PATH."""
     exe_name = f"{name}.exe" if os.name == "nt" else name
-    local_candidates = [
+    local_candidates: list[Path] = []
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        local_candidates.extend([
+            Path(meipass) / "platform-tools" / exe_name,
+            Path(meipass) / exe_name,
+        ])
+    local_candidates.extend([
         BASE_DIR / "platform-tools" / exe_name,
         BASE_DIR / exe_name,
-    ]
+    ])
     if os.name == "nt":
         local_app_data = os.environ.get("LOCALAPPDATA")
         if local_app_data:

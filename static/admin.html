@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin Panel - Mobile Shop Subscriptions</title>
+  <link rel="stylesheet" href="/style.css" />
+  <style>
+    .admin-container {
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 1.25rem 1.5rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1.15rem;
+    }
+    .kpi-card {
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+    }
+    .kpi-val {
+      font-size: 1.7rem;
+      font-weight: 700;
+      line-height: 1.1;
+    }
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 0.85rem;
+    }
+    .field label {
+      display: block;
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-bottom: 0.3rem;
+      font-weight: 600;
+    }
+    .field .input, .field select {
+      width: 100%;
+      min-width: 0;
+    }
+    .status-pill {
+      display: inline-block;
+      padding: 0.16rem 0.55rem;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+    .status-active { background: rgba(34, 197, 94, 0.15); color: var(--ok); }
+    .status-suspended { background: rgba(239, 68, 68, 0.15); color: var(--crit); }
+    .status-expired { background: rgba(245, 158, 11, 0.15); color: var(--warn); }
+    .btn-xs {
+      padding: 0.28rem 0.55rem;
+      font-size: 0.74rem;
+      border-radius: 6px;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2L2 7l10 5 10-5-10-5z"></path>
+          <path d="M2 17l10 5 10-5"></path>
+          <path d="M2 12l10 5 10-5"></path>
+        </svg>
+      </div>
+      <div>
+        <h1>SaaS Admin Panel</h1>
+        <p class="subtitle">Create &amp; Manage Mobile Shop Subscriptions</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <a href="/" class="btn btn-secondary">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M10 18h4"/></svg>
+        Open Workbench
+      </a>
+      <button id="logout-btn" class="btn btn-secondary">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+        Logout
+      </button>
+    </div>
+  </header>
+
+  <main class="admin-container">
+    <div class="grid-4">
+      <div class="card kpi-card card-blue">
+        <span class="muted">Total Mobile Shops</span>
+        <strong id="kpi-total" class="kpi-val" style="color:#60a5fa">0</strong>
+      </div>
+      <div class="card kpi-card card-green">
+        <span class="muted">Active Subscriptions</span>
+        <strong id="kpi-active" class="kpi-val" style="color:var(--ok)">0</strong>
+      </div>
+      <div class="card kpi-card card-amber">
+        <span class="muted">Expired / Suspended</span>
+        <strong id="kpi-inactive" class="kpi-val" style="color:var(--warn)">0</strong>
+      </div>
+      <div class="card kpi-card card-purple">
+        <span class="muted">Total Phone Scans</span>
+        <strong id="kpi-scans" class="kpi-val" style="color:#c084fc">0</strong>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <div class="header-title">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
+          <h2>Create Mobile Shop User ID</h2>
+        </div>
+      </div>
+      <form id="create-shop-form">
+        <div class="form-grid">
+          <div class="field">
+            <label for="shop-name">Shop Name *</label>
+            <input id="shop-name" class="input" type="text" placeholder="e.g. Sharma Mobile Care" required />
+          </div>
+          <div class="field">
+            <label for="owner-name">Owner Name</label>
+            <input id="owner-name" class="input" type="text" placeholder="e.g. Rahul Sharma" />
+          </div>
+          <div class="field">
+            <label for="shop-phone">Phone / WhatsApp</label>
+            <input id="shop-phone" class="input" type="text" placeholder="e.g. 9876543210" />
+          </div>
+          <div class="field">
+            <label for="shop-username">Shop Login ID *</label>
+            <input id="shop-username" class="input" type="text" placeholder="e.g. sharma_mobile" required />
+          </div>
+          <div class="field">
+            <label for="shop-password">Password *</label>
+            <input id="shop-password" class="input" type="text" placeholder="Set password" required />
+          </div>
+          <div class="field">
+            <label for="shop-plan">Subscription Plan</label>
+            <select id="shop-plan" class="input">
+              <option value="trial">Trial</option>
+              <option value="pro" selected>Shop Pro</option>
+              <option value="enterprise">Enterprise</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="shop-days">Validity (Days)</label>
+            <input id="shop-days" class="input" type="number" min="1" value="30" required />
+          </div>
+          <div class="field" style="display:flex; align-items:flex-end;">
+            <button type="submit" class="btn btn-primary" style="width:100%;">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              Create Shop ID
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <div class="header-title">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <h2>Registered Mobile Shops</h2>
+        </div>
+        <input id="shop-search" class="input" type="search" placeholder="Search shop name, ID, or phone..." />
+      </div>
+      <div class="table-wrap">
+        <table class="proc-table">
+          <thead>
+            <tr>
+              <th>Shop ID</th>
+              <th>Shop &amp; Owner</th>
+              <th>Phone</th>
+              <th>Plan</th>
+              <th>Status</th>
+              <th>Expires At</th>
+              <th>Scans</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="shops-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="/admin.js"></script>
+</body>
+</html>

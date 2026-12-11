@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Remote Phone Support - USB Diagnostics</title>
+  <link rel="stylesheet" href="/style.css" />
+  <style>
+    .remote-wrap {
+      max-width: 720px;
+      margin: 2rem auto;
+      padding: 0 1.25rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1.15rem;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="6" y="2" width="12" height="20" rx="2.5"></rect>
+          <path d="M10 18h4"></path>
+          <path d="M9 9l2 2 4-4"></path>
+        </svg>
+      </div>
+      <div>
+        <h1>Remote Phone Support</h1>
+        <p class="subtitle">No Login Required — Share USB Diagnostics Securely</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <span id="bridge-pill" class="pill pill-muted"><span class="dot"></span>Checking USB...</span>
+    </div>
+  </header>
+
+  <main class="remote-wrap">
+    <div id="session-card" class="card card-blue">
+      <div class="card-header">
+        <div>
+          <h2 id="shop-title">Verifying Support Link...</h2>
+          <p id="session-meta" class="muted">Code: --</p>
+        </div>
+        <button id="disconnect-btn" class="btn btn-danger hidden">Disconnect</button>
+      </div>
+      <div id="session-msg" class="muted">Please wait while we verify your session link.</div>
+    </div>
+
+    <div id="connector-card" class="card card-amber hidden">
+      <div class="card-header">
+        <h2>Step 1: Start USB Connector on Your PC</h2>
+        <div class="btn-row">
+          <a href="/api/download-connector" class="btn btn-primary">Download USB Connector</a>
+          <button id="retry-btn" class="btn btn-secondary">Retry</button>
+        </div>
+      </div>
+      <p class="muted">
+        Apne PC par USB phone detect karne ke liye <strong>USB Connector</strong> download karke double-click karein, phir <strong>Retry</strong> dabayein.
+      </p>
+    </div>
+
+    <div id="devices-card" class="card card-green hidden">
+      <div class="card-header">
+        <h2>Step 2: Select Your Connected Phone</h2>
+        <button id="scan-btn" class="btn btn-secondary">↻ Scan USB</button>
+      </div>
+      <div id="remote-device-list" class="device-list">
+        <div class="empty-state">Scanning USB ports...</div>
+      </div>
+    </div>
+
+    <div id="sent-card" class="card card-purple hidden">
+      <div class="card-header">
+        <h2>Diagnostics Shared with Shop</h2>
+        <span class="verdict-pill verdict-ok">LIVE SENT</span>
+      </div>
+      <p id="sent-summary" class="muted"></p>
+    </div>
+  </main>
+
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const code = (params.get("code") || "").trim().toUpperCase();
+    const BRIDGE_BASE = "http://127.0.0.1:8766";
+    let activeBase = null;
+
+    const bridgePill = document.getElementById("bridge-pill");
+    const shopTitle = document.getElementById("shop-title");
+    const sessionMeta = document.getElementById("session-meta");
+    const sessionMsg = document.getElementById("session-msg");
+    const disconnectBtn = document.getElementById("disconnect-btn");
+    const connectorCard = document.getElementById("connector-card");
+    const devicesCard = document.getElementById("devices-card");
+    const deviceListEl = document.getElementById("remote-device-list");
+    const sentCard = document.getElementById("sent-card");
+    const sentSummary = document.getElementById("sent-summary");
+
+    async function verifySession() {
+      if (!code) {
+        shopTitle.textContent = "Invalid Support Link";
+        sessionMsg.textContent = "No session code found in the URL. Ask the shopkeeper for a valid link.";
+        return false;
+      }
+      const res = await fetch(`/api/remote/info?code=${encodeURIComponent(code)}`);
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        shopTitle.textContent = "Session Expired or Invalid";
+        sessionMsg.textContent = data.error || "Ask the shopkeeper to generate a new link.";
+        return false;
+      }
+      shopTitle.textContent = `Connected to: ${data.shop_name}`;
+      sessionMeta.textContent = `Session Code: ${data.code} | Expires: ${data.expires_at}`;
+      sessionMsg.textContent = "Plug your phone via USB (with USB Debugging ON) and click Scan & Send.";
+      disconnectBtn.classList.remove("hidden");
+      return true;
+    }
+
+    async function detectUsbSource() {
+      activeBase = null;
+      try {
+        const ctrl = new AbortController();
+        setTimeout(() => ctrl.abort(), 1200);
+        const r = await fetch(`${BRIDGE_BASE}/status`, { signal: ctrl.signal });
+        if (r.ok) {
+          const d = await r.json();
+          if (d.ok && d.environment && d.environment.adb_available) {
+            activeBase = BRIDGE_BASE;
+            bridgePill.innerHTML = '<span class="dot"></span>USB Connector Ready';
+            bridgePill.className = "pill pill-ok";
+            connectorCard.classList.add("hidden");
+            devicesCard.classList.remove("hidden");
+            return true;
+          }
+        }
+      } catch {}
+
+      connectorCard.classList.remove("hidden");
+      devicesCard.classList.add("hidden");
+      bridgePill.innerHTML = '<span class="dot"></span>Connector Needed';
+      bridgePill.className = "pill pill-warn";
+      return false;
+    }
+
+    async function scanDevices() {
+      if (!activeBase) return;
+      deviceListEl.innerHTML = '<div class="empty-state">Scanning USB devices...</div>';
+      const res = await fetch(`${activeBase}/devices`);
+      const data = await res.json();
+      const devs = data.devices || [];
+      deviceListEl.innerHTML = "";
+      if (devs.length === 0) {
+        deviceListEl.innerHTML = '<div class="empty-state">No USB phone found. Enable USB Debugging and click Scan USB.</div>';
+        return;
+      }
+      for (const dev of devs) {
+        const item = document.createElement("div");
+        item.className = "device-item";
+        item.innerHTML = `
+          <div class="device-item-top">
+            <span class="device-name"></span>
+            <button class="btn btn-primary btn-xs">Scan &amp; Send to Shop</button>
+          </div>
+          <div class="device-serial"></div>
+        `;
+        item.querySelector(".device-name").textContent = dev.model || "Android Phone";
+        item.querySelector(".device-serial").textContent = `${dev.serial} (${dev.mode})`;
+        item.querySelector("button").addEventListener("click", () => sendDiagnostics(dev));
+        deviceListEl.appendChild(item);
+      }
+    }
+
+    async function sendDiagnostics(dev) {
+      sentCard.classList.remove("hidden");
+      sentSummary.textContent = `Scanning ${dev.model} and uploading report to shopkeeper...`;
+      const dRes = await fetch(`${activeBase}/diagnose`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ serial: dev.serial, mode: dev.mode }),
+      });
+      const dData = await dRes.json();
+      if (!dData.ok) {
+        sentSummary.textContent = dData.error || "Failed to scan phone.";
+        return;
+      }
+      const uRes = await fetch("/api/remote/upload", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code, device: dev, report: dData.report }),
+      });
+      const uData = await uRes.json();
+      if (uData.ok) {
+        sentSummary.textContent = `Sent ${dData.report.device.brand} ${dData.report.device.model} (Health Score: ${dData.report.health_score}/100) to the shopkeeper!`;
+      } else {
+        sentSummary.textContent = uData.error || "Upload failed.";
+      }
+    }
+
+    disconnectBtn.addEventListener("click", async () => {
+      await fetch("/api/remote/close", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code }),
+      });
+      shopTitle.textContent = "Session Disconnected";
+      sessionMsg.textContent = "You have stopped sharing diagnostics.";
+      devicesCard.classList.add("hidden");
+      disconnectBtn.classList.add("hidden");
+    });
+
+    document.getElementById("retry-btn").addEventListener("click", async () => {
+      if (await detectUsbSource()) await scanDevices();
+    });
+    document.getElementById("scan-btn").addEventListener("click", scanDevices);
+
+    (async function init() {
+      if (!(await verifySession())) return;
+      if (await detectUsbSource()) await scanDevices();
+    })();
+  </script>
+</body>
+</html>

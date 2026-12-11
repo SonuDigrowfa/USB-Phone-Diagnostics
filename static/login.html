@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Login - USB Phone Diagnostics SaaS</title>
+  <link rel="stylesheet" href="/style.css" />
+  <style>
+    .auth-wrap {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1.5rem;
+    }
+    .auth-card {
+      width: 100%;
+      max-width: 420px;
+      padding: 2rem;
+    }
+    .auth-header {
+      text-align: center;
+      margin-bottom: 1.5rem;
+    }
+    .auth-header .brand-icon {
+      margin: 0 auto 0.85rem;
+      width: 48px;
+      height: 48px;
+    }
+    .auth-header h1 {
+      font-size: 1.25rem;
+      margin-bottom: 0.25rem;
+    }
+    .form-group {
+      margin-bottom: 1rem;
+    }
+    .form-group label {
+      display: block;
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-bottom: 0.35rem;
+      font-weight: 600;
+    }
+    .form-group .input {
+      width: 100%;
+      padding: 0.6rem 0.8rem;
+    }
+    .error-banner {
+      background: rgba(239, 68, 68, 0.14);
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      color: #fca5a5;
+      font-size: 0.82rem;
+      padding: 0.6rem 0.8rem;
+      border-radius: 8px;
+      margin-bottom: 1rem;
+    }
+    .auth-footer {
+      margin-top: 1.25rem;
+      padding-top: 1rem;
+      border-top: 1px solid var(--border);
+      font-size: 0.78rem;
+      color: var(--muted);
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div class="auth-wrap">
+    <div class="card auth-card">
+      <div class="auth-header">
+        <div class="brand-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="6" y="2" width="12" height="20" rx="2.5"></rect>
+            <path d="M10 18h4"></path>
+            <path d="M9 9l2 2 4-4"></path>
+          </svg>
+        </div>
+        <h1>USB Phone Diagnostics</h1>
+        <p class="subtitle">Sign in with your Shop ID or Admin account</p>
+      </div>
+
+      <div id="err-box" class="error-banner hidden"></div>
+
+      <form id="login-form">
+        <div class="form-group">
+          <label for="username">Shop ID / Username</label>
+          <input id="username" class="input" type="text" placeholder="e.g. rahul_mobile or admin" required autofocus />
+        </div>
+        <div class="form-group">
+          <label for="password">Password</label>
+          <input id="password" class="input" type="password" placeholder="Enter password" required />
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%; padding:0.65rem;">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>
+          Sign In
+        </button>
+      </form>
+
+      <div class="auth-footer">
+        Default Admin: <code>admin</code> / <code>Admin@123</code>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (async function checkAlreadyLoggedIn() {
+      try {
+        const res = await fetch("/api/auth/me");
+        if (res.ok) {
+          const data = await res.json();
+          if (data.user && data.user.can_access) {
+            window.location.href = data.user.role === "admin" ? "/admin.html" : "/";
+          }
+        }
+      } catch {}
+    })();
+
+    document.getElementById("login-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const errBox = document.getElementById("err-box");
+      errBox.classList.add("hidden");
+
+      const username = document.getElementById("username").value;
+      const password = document.getElementById("password").value;
+
+      try {
+        const res = await fetch("/api/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username, password }),
+        });
+        const data = await res.json();
+        if (!data.ok) {
+          errBox.textContent = data.error || "Login failed";
+          errBox.classList.remove("hidden");
+          return;
+        }
+        window.location.href = data.user.role === "admin" ? "/admin.html" : "/";
+      } catch {
+        errBox.textContent = "Server connection error.";
+        errBox.classList.remove("hidden");
+      }
+    });
+  </script>
+</body>
+</html>

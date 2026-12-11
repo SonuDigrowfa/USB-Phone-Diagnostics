@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>USB Phone Diagnostics Workbench</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="6" y="2" width="12" height="20" rx="2.5"></rect>
+          <path d="M10 18h4"></path>
+          <path d="M9 9l2 2 4-4"></path>
+        </svg>
+      </div>
+      <div>
+        <h1>USB Phone Diagnostics Workbench</h1>
+        <p class="subtitle">Hardware, Battery, Sensors, Crash Logs &amp; Device Controls</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <span id="shop-badge" class="pill pill-muted"><span class="dot"></span>Shop</span>
+      <span id="adb-status" class="pill pill-muted"><span class="dot"></span>Checking ADB</span>
+      <span id="fastboot-status" class="pill pill-muted"><span class="dot"></span>Checking Fastboot</span>
+      <a id="admin-link" href="/admin.html" class="btn btn-accent hidden">Admin Panel</a>
+      <label class="toggle-pill" title="Automatically scan USB every 4 seconds">
+        <input type="checkbox" id="autoscan-toggle" />
+        <span>Auto-Scan</span>
+      </label>
+      <button id="refresh-btn" class="btn btn-primary">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+        Scan USB
+      </button>
+      <button id="logout-btn" class="btn btn-secondary">Logout</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <aside class="sidebar card">
+      <div class="card-header">
+        <div class="header-title">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v14"/><path d="M7 7l5-5 5 5"/><rect x="8" y="16" width="8" height="6" rx="1"/></svg>
+          <h2>Connected Devices</h2>
+        </div>
+        <span id="device-count" class="badge">0</span>
+      </div>
+
+      <div id="device-list" class="device-list">
+        <div class="empty-state">Scanning for USB devices...</div>
+      </div>
+
+      <div class="help-box">
+        <div class="help-title">
+          <strong>Remote Customer Link</strong>
+        </div>
+        <p class="muted" style="font-size:0.76rem;margin-bottom:0.5rem;">
+          Door baithe customer ko bina login ke phone connect karwane ke liye link banayein:
+        </p>
+        <button id="create-remote-btn" class="btn btn-accent" style="width:100%;margin-bottom:0.5rem;">
+          Create Remote Link
+        </button>
+        <div id="remote-link-box" class="hidden" style="background:var(--surface-alt);border:1px solid var(--border);border-radius:8px;padding:0.6rem;">
+          <div id="remote-status-text" class="muted" style="font-size:0.75rem;margin-bottom:0.4rem;">Waiting for customer...</div>
+          <input id="remote-url-input" class="input" style="width:100%;min-width:0;font-size:0.74rem;margin-bottom:0.4rem;" readonly />
+          <div class="btn-row">
+            <button id="copy-remote-btn" class="btn btn-secondary btn-xs">Copy Link</button>
+            <button id="close-remote-btn" class="btn btn-danger btn-xs">Close</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="help-box">
+        <div class="help-title">
+          <strong>Recent Shop Scans</strong>
+        </div>
+        <div id="history-list" class="device-list">
+          <div class="muted">No scans yet.</div>
+        </div>
+      </div>
+
+      <div class="help-box">
+        <div class="help-title">
+          <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+          <strong>Connection Checklist</strong>
+        </div>
+        <ol>
+          <li>Phone mein <em>Developer Options &rarr; USB Debugging</em> ON karein.</li>
+          <li>USB cable connect karke phone par <em>Allow USB Debugging</em> tap karein.</li>
+          <li>Fastboot / Bootloop mode mein connected phones bhi detect honge.</li>
+        </ol>
+      </div>
+    </aside>
+
+    <section class="content">
+      <div id="connector-banner" class="card card-amber hidden">
+        <div class="card-header">
+          <div class="header-title">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v14"/><path d="M7 7l5-5 5 5"/><rect x="8" y="16" width="8" height="6" rx="1"/></svg>
+            <h2>One-Click USB Connector Needed (Remote Mode)</h2>
+          </div>
+          <div class="btn-row">
+            <a href="/api/download-connector" class="btn btn-primary">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              Download USB Connector
+            </a>
+            <button id="retry-bridge-btn" class="btn btn-secondary">Retry Connection</button>
+          </div>
+        </div>
+        <p class="muted">
+          Aap live website link use kar rahe hain. Apne PC ke USB port se phone detect karne ke liye <strong>USB Connector</strong> download karke double-click karein (koi command type karne ki zaroorat nahi), phir <strong>Retry Connection</strong> dabayein.
+        </p>
+      </div>
+
+      <div id="welcome-state" class="card welcome-card">
+        <div class="welcome-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="7" y="2" width="10" height="20" rx="2"></rect>
+            <path d="M12 18h.01"></path>
+            <path d="M3 10h2M3 14h2M19 10h2M19 14h2"></path>
+          </svg>
+        </div>
+        <h2>Connect &amp; Select a Phone</h2>
+        <p>
+          Left panel se kisi connected USB device ko select karein to run a complete hardware &amp; software diagnostic scan.
+        </p>
+      </div>
+
+      <div id="report-view" class="hidden">
+        <div id="print-shop-header" class="print-only-header">
+          <h2 id="print-shop-name">Mobile Repair Shop</h2>
+          <p id="print-customer-line">Customer: -- | Date: --</p>
+        </div>
+
+        <div class="card score-banner">
+          <div class="score-left">
+            <div id="score-circle" class="score-circle">
+              <span id="score-value">--</span>
+              <small>/ 100</small>
+            </div>
+            <div>
+              <div class="title-row">
+                <h2 id="report-model">Device Model</h2>
+                <span id="report-mode-badge" class="mode-tag">ADB</span>
+                <span id="verdict-badge" class="verdict-pill verdict-ok">HEALTHY</span>
+              </div>
+              <p id="report-meta" class="muted">Serial: -- | Scanned: --</p>
+            </div>
+          </div>
+          <div class="score-actions">
+            <button id="rescan-btn" class="btn btn-primary">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+              Re-Scan
+            </button>
+            <button id="copy-summary-btn" class="btn btn-accent">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+              Copy Summary
+            </button>
+            <button id="export-json-btn" class="btn btn-secondary">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              Export JSON
+            </button>
+            <button id="print-btn" class="btn btn-secondary">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+              Print / PDF
+            </button>
+          </div>
+        </div>
+
+        <div class="card customer-bar no-print">
+          <div>
+            <label class="muted" for="cust-name" style="display:block;margin-bottom:0.25rem;">Customer Name (for Print Slip)</label>
+            <input id="cust-name" class="input" style="width:100%;min-width:0;" type="text" placeholder="e.g. Amit Kumar" />
+          </div>
+          <div>
+            <label class="muted" for="cust-phone" style="display:block;margin-bottom:0.25rem;">Customer Phone / Note</label>
+            <input id="cust-phone" class="input" style="width:100%;min-width:0;" type="text" placeholder="e.g. 9876543210" />
+          </div>
+        </div>
+
+        <nav class="tabs" role="tablist">
+          <button class="tab-btn active" data-tab="overview">
+            <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+            Overview &amp; Faults
+          </button>
+          <button class="tab-btn" data-tab="hardware">
+            <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/></svg>
+            Hardware &amp; Processes
+          </button>
+          <button class="tab-btn" data-tab="tools">
+            <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+            Device Actions &amp; Tests
+          </button>
+          <button class="tab-btn" data-tab="logs">
+            <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+            Crash &amp; Error Logs
+          </button>
+        </nav>
+
+        <!-- TAB 1: OVERVIEW -->
+        <div id="tab-overview" class="tab-panel active">
+          <div class="grid-3">
+            <div class="card gauge-card card-green">
+              <div class="gauge-top">
+                <span class="gauge-label">
+                  <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="18" height="10" rx="2"/><line x1="22" y1="11" x2="22" y2="13"/></svg>
+                  Battery Level
+                </span>
+                <strong id="bar-bat-label">--%</strong>
+              </div>
+              <div class="progress-track"><div id="bar-bat-fill" class="progress-fill"></div></div>
+              <small id="bar-bat-sub" class="muted">Health: --</small>
+            </div>
+            <div class="card gauge-card card-purple">
+              <div class="gauge-top">
+                <span class="gauge-label">
+                  <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
+                  Internal Storage Used
+                </span>
+                <strong id="bar-sto-label">--%</strong>
+              </div>
+              <div class="progress-track"><div id="bar-sto-fill" class="progress-fill"></div></div>
+              <small id="bar-sto-sub" class="muted">-- GB free</small>
+            </div>
+            <div class="card gauge-card card-cyan">
+              <div class="gauge-top">
+                <span class="gauge-label">
+                  <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+                  RAM Memory Used
+                </span>
+                <strong id="bar-ram-label">--%</strong>
+              </div>
+              <div class="progress-track"><div id="bar-ram-fill" class="progress-fill"></div></div>
+              <small id="bar-ram-sub" class="muted">-- GB available</small>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div class="header-title">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/></svg>
+                <h2>Hardware Subsystem Status (At a Glance)</h2>
+              </div>
+            </div>
+            <div id="hw-health-grid" class="hw-health-grid"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div class="header-title">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                <h2>Detected Faults &amp; Recommendations</h2>
+              </div>
+            </div>
+            <div id="issues-list" class="issues-list"></div>
+          </div>
+
+          <div class="grid-4">
+            <div class="card metric-card card-blue">
+              <h3>Device &amp; OS</h3>
+              <dl id="device-info" class="kv-list"></dl>
+            </div>
+            <div class="card metric-card card-green">
+              <h3>Battery &amp; Thermal</h3>
+              <dl id="battery-info" class="kv-list"></dl>
+            </div>
+            <div class="card metric-card card-purple">
+              <h3>Storage &amp; RAM</h3>
+              <dl id="storage-info" class="kv-list"></dl>
+            </div>
+            <div class="card metric-card card-cyan">
+              <h3>Connectivity</h3>
+              <dl id="conn-info" class="kv-list"></dl>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: HARDWARE & PROCESSES -->
+        <div id="tab-hardware" class="tab-panel">
+          <div class="grid-2">
+            <div class="card metric-card">
+              <h3>SoC, CPU &amp; Display</h3>
+              <dl id="hardware-info" class="kv-list"></dl>
+            </div>
+            <div class="card">
+              <div class="card-header">
+                <h2>Detected Hardware Sensors</h2>
+                <span id="sensor-count" class="badge">0</span>
+              </div>
+              <div id="sensor-chips" class="chip-grid"></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2>Top Active Processes (CPU / RAM)</h2>
+            </div>
+            <div class="table-wrap">
+              <table class="proc-table">
+                <thead>
+                  <tr>
+                    <th>PID</th>
+                    <th>User</th>
+                    <th>CPU</th>
+                    <th>RAM</th>
+                    <th>Package / Process</th>
+                  </tr>
+                </thead>
+                <tbody id="proc-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 3: DEVICE ACTIONS & TESTS -->
+        <div id="tab-tools" class="tab-panel">
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header">
+                <h2>Power &amp; Maintenance Controls</h2>
+              </div>
+              <p class="muted mb-1">USB ke through device ko safely reboot karein ya log buffer clear karein.</p>
+              <div class="action-grid">
+                <button class="btn btn-secondary action-btn" data-action="wake_screen">
+                  <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/></svg>
+                  Wake Screen
+                </button>
+                <button class="btn btn-secondary action-btn" data-action="open_settings">
+                  <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                  Open Settings
+                </button>
+                <button class="btn btn-secondary action-btn" data-action="open_battery_settings">
+                  <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="18" height="10" rx="2"/><line x1="22" y1="11" x2="22" y2="13"/></svg>
+                  Battery Usage
+                </button>
+                <button class="btn btn-secondary action-btn" data-action="open_device_info">
+                  <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+                  About Phone
+                </button>
+                <button class="btn btn-secondary action-btn" data-action="reboot_normal">
+                  <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>
+                  Reboot Normal
+                </button>
+                <button class="btn btn-warn action-btn" data-action="reboot_recovery">
+                  <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+                  Reboot Recovery
+                </button>
+                <button class="btn btn-danger action-btn" data-action="reboot_bootloader">
+                  <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                  Reboot Bootloader
+                </button>
+                <button class="btn btn-secondary action-btn" data-action="clear_logcat">
+                  <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                  Clear Crash Logs
+                </button>
+              </div>
+              <hr class="divider" />
+              <div class="card-header">
+                <h2>Technician Physical Checklist</h2>
+              </div>
+              <p class="muted mb-1">Screen, speaker, mic jaise manual tests mark karein (Print/PDF report mein include hoga).</p>
+              <div id="checklist-grid" class="checklist-grid"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h2>Live Device Screen Capture</h2>
+                <div class="btn-row">
+                  <button id="screenshot-btn" class="btn btn-primary">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                    Capture Screen
+                  </button>
+                  <a id="download-shot" class="btn btn-secondary hidden" download="phone_screen.png">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                    Save PNG
+                  </a>
+                </div>
+              </div>
+              <div id="screenshot-box" class="screenshot-box">
+                <span class="muted">Click "Capture Screen" to view live phone display.</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 4: CRASH & ERROR LOGS -->
+        <div id="tab-logs" class="tab-panel">
+          <div class="card">
+            <div class="card-header">
+              <h2>System Error &amp; Crash Logs</h2>
+              <div class="log-controls">
+                <input id="log-filter" type="search" class="input" placeholder="Filter logs (e.g. FATAL, whatsapp, thermal)..." />
+                <span id="log-summary" class="badge">0 errors</span>
+              </div>
+            </div>
+            <pre id="log-viewer" class="log-viewer">No error logs found.</pre>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

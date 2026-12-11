@@ -7,6 +7,8 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
+import uuid
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -625,3 +627,135 @@ def perform_device_action(serial: str, mode: str, action: str) -> str:
     if rc != 0:
         raise RuntimeError(err or "ADB command failed.")
     return f"Executed {action} on {serial}"
+
+
+ALLOWED_FLASH_PARTITIONS = {
+    "boot",
+    "init_boot",
+    "recovery",
+    "vbmeta",
+    "dtbo",
+    "super",
+    "system",
+    "vendor",
+    "vendor_boot",
+    "userdata",
+    "radio",
+    "bootloader",
+}
+
+_FLASH_JOBS: dict[str, dict[str, Any]] = {}
+_FLASH_LOCK = threading.Lock()
+
+
+def _append_flash_log(job_id: str, line: str) -> None:
+    with _FLASH_LOCK:
+        job = _FLASH_JOBS.get(job_id)
+        if not job:
+            return
+        job["logs"].append(line)
+        if len(job["logs"]) > 400:
+            job["logs"] = job["logs"][-400:]
+
+
+def start_firmware_flash(serial: str, mode: str, file_path: str, partition: str = "") -> str:
+    """Start an asynchronous firmware flash job via ADB sideload or Fastboot."""
+    clean_serial = serial.strip()
+    clean_mode = mode.strip().lower()
+    clean_path = file_path.strip().strip('"').strip("'")
+    clean_part = partition.strip().lower()
+
+    if not clean_serial:
+        raise ValueError("Device serial is required.")
+    if not clean_path:
+        raise ValueError("Firmware file path is required.")
+
+    target = Path(clean_path)
+    if not target.is_file():
+        raise ValueError(f"Firmware file not found on PC: {clean_path}")
+
+    if clean_mode == "sideload":
+        if target.suffix.lower() != ".zip":
+            raise ValueError("ADB Sideload requires a .zip firmware/OTA package.")
+        adb_path = find_tool("adb")
+        if not adb_path:
+            raise RuntimeError("ADB tool not found.")
+        cmd = [adb_path, "-s", clean_serial, "sideload", str(target)]
+    elif clean_mode == "fastboot_zip":
+        if target.suffix.lower() != ".zip":
+            raise ValueError("Fastboot update requires a .zip image package.")
+        fastboot_path = find_tool("fastboot")
+        if not fastboot_path:
+            raise RuntimeError("Fastboot tool not found.")
+        cmd = [fastboot_path, "-s", clean_serial, "update", str(target)]
+    elif clean_mode == "fastboot_img":
+        if target.suffix.lower() != ".img":
+            raise ValueError("Fastboot partition flash requires a .img file.")
+        if clean_part not in ALLOWED_FLASH_PARTITIONS:
+            raise ValueError(f"Unsupported or unsafe partition: '{clean_part}'")
+        fastboot_path = find_tool("fastboot")
+        if not fastboot_path:
+            raise RuntimeError("Fastboot tool not found.")
+        cmd = [fastboot_path, "-s", clean_serial, "flash", clean_part, str(target)]
+    else:
+        raise ValueError(f"Unsupported flash mode: '{clean_mode}'")
+
+    job_id = uuid.uuid4().hex[:12]
+    with _FLASH_LOCK:
+        _FLASH_JOBS[job_id] = {
+            "job_id": job_id,
+            "serial": clean_serial,
+            "mode": clean_mode,
+            "file": str(target),
+            "partition": clean_part,
+            "status": "running",
+            "exit_code": None,
+            "started_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "finished_at": None,
+            "logs": [f"$ {' '.join(cmd)}"],
+        }
+
+    def _worker() -> None:
+        try:
+            proc = subprocess.Popen(
+                cmd,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                bufsize=1,
+            )
+            assert proc.stdout is not None
+            for raw_line in proc.stdout:
+                line = raw_line.rstrip()
+                if line:
+                    _append_flash_log(job_id, line)
+            rc = proc.wait()
+            with _FLASH_LOCK:
+                job = _FLASH_JOBS[job_id]
+                job["exit_code"] = rc
+                job["status"] = "success" if rc == 0 else "failed"
+                job["finished_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                job["logs"].append(
+                    "Firmware flash completed successfully." if rc == 0 else f"Flash failed with exit code {rc}."
+                )
+        except Exception as exc:
+            with _FLASH_LOCK:
+                job = _FLASH_JOBS[job_id]
+                job["exit_code"] = -1
+                job["status"] = "failed"
+                job["finished_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                job["logs"].append(f"Error: {exc}")
+
+    threading.Thread(target=_worker, daemon=True).start()
+    return job_id
+
+
+def get_flash_job(job_id: str) -> dict[str, Any] | None:
+    """Return a snapshot of a firmware flash job."""
+    with _FLASH_LOCK:
+        job = _FLASH_JOBS.get(job_id)
+        if not job:
+            return None
+        return {**job, "logs": list(job["logs"])}

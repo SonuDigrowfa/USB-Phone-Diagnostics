@@ -7,6 +7,7 @@ to read USB-connected phones from the shopkeeper's own PC via localhost:8766.
 from __future__ import annotations
 
 import json
+import os
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
@@ -14,9 +15,11 @@ from urllib.parse import parse_qs, urlparse
 from diagnostics import (
     capture_screenshot,
     get_environment_status,
+    get_flash_job,
     list_connected_devices,
     perform_device_action,
     run_diagnostics,
+    start_firmware_flash,
 )
 
 BRIDGE_HOST = "127.0.0.1"
@@ -80,6 +83,23 @@ class UsbBridgeHandler(BaseHTTPRequestHandler):
                 self._send_json({"ok": False, "error": str(exc)}, HTTPStatus.INTERNAL_SERVER_ERROR)
             return
 
+        if parsed.path == "/flash-status":
+            job_id = query.get("job_id", [""])[0].strip()
+            job = get_flash_job(job_id) if job_id else None
+            if not job:
+                self._send_json({"ok": False, "error": "Flash job not found"}, HTTPStatus.NOT_FOUND)
+                return
+            self._send_json({"ok": True, "job": job})
+            return
+
+        if parsed.path == "/pick-firmware":
+            try:
+                selected = _pick_firmware_dialog()
+                self._send_json({"ok": True, "path": selected})
+            except Exception as exc:
+                self._send_json({"ok": False, "error": str(exc)}, HTTPStatus.INTERNAL_SERVER_ERROR)
+            return
+
         self._send_json({"ok": False, "error": "Unknown bridge endpoint"}, HTTPStatus.NOT_FOUND)
 
     def do_POST(self) -> None:  # noqa: N802
@@ -117,7 +137,64 @@ class UsbBridgeHandler(BaseHTTPRequestHandler):
                 self._send_json({"ok": False, "error": str(exc)}, HTTPStatus.BAD_REQUEST)
             return
 
+        if parsed.path == "/flash":
+            file_path = str(data.get("file_path", "")).strip()
+            partition = str(data.get("partition", "")).strip()
+            try:
+                job_id = start_firmware_flash(serial=serial, mode=mode, file_path=file_path, partition=partition)
+                self._send_json({"ok": True, "job_id": job_id})
+            except Exception as exc:
+                self._send_json({"ok": False, "error": str(exc)}, HTTPStatus.BAD_REQUEST)
+            return
+
         self._send_json({"ok": False, "error": "Unknown bridge endpoint"}, HTTPStatus.NOT_FOUND)
+
+
+def _pick_firmware_dialog() -> str:
+    """Open a native Windows file picker for .zip/.img firmware files."""
+    if os.name != "nt":
+        raise RuntimeError("Native file picker is only supported on Windows.")
+    import ctypes
+    from ctypes import wintypes
+
+    class OPENFILENAMEW(ctypes.Structure):
+        _fields_ = [
+            ("lStructSize", wintypes.DWORD),
+            ("hwndOwner", wintypes.HWND),
+            ("hInstance", wintypes.HINSTANCE),
+            ("lpstrFilter", wintypes.LPCWSTR),
+            ("lpstrCustomFilter", wintypes.LPWSTR),
+            ("nMaxCustFilter", wintypes.DWORD),
+            ("nFilterIndex", wintypes.DWORD),
+            ("lpstrFile", wintypes.LPWSTR),
+            ("nMaxFile", wintypes.DWORD),
+            ("lpstrFileTitle", wintypes.LPWSTR),
+            ("nMaxFileTitle", wintypes.DWORD),
+            ("lpstrInitialDir", wintypes.LPCWSTR),
+            ("lpstrTitle", wintypes.LPCWSTR),
+            ("Flags", wintypes.DWORD),
+            ("nFileOffset", wintypes.WORD),
+            ("nFileExtension", wintypes.WORD),
+            ("lpstrDefExt", wintypes.LPCWSTR),
+            ("lCustData", wintypes.LPARAM),
+            ("lpfnHook", ctypes.c_void_p),
+            ("lpTemplateName", wintypes.LPCWSTR),
+            ("pvReserved", ctypes.c_void_p),
+            ("dwReserved", wintypes.DWORD),
+            ("FlagsEx", wintypes.DWORD),
+        ]
+
+    buf = ctypes.create_unicode_buffer(1024)
+    ofn = OPENFILENAMEW()
+    ofn.lStructSize = ctypes.sizeof(OPENFILENAMEW)
+    ofn.lpstrFilter = "Firmware Files (*.zip;*.img)\0*.zip;*.img\0All Files (*.*)\0*.*\0\0"
+    ofn.lpstrFile = ctypes.cast(buf, wintypes.LPWSTR)
+    ofn.nMaxFile = len(buf)
+    ofn.lpstrTitle = "Select Firmware Package (.zip or .img)"
+    ofn.Flags = 0x00080000 | 0x00001000 | 0x00000800
+    if ctypes.windll.comdlg32.GetOpenFileNameW(ctypes.byref(ofn)):
+        return buf.value
+    return ""
 
 
 def main() -> None:

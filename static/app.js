@@ -705,6 +705,105 @@ document.getElementById("close-remote-btn").addEventListener("click", async () =
   showToast("Remote session closed");
 });
 
+// Firmware Flasher
+const flashModeEl = document.getElementById("flash-mode");
+const flashPartWrapEl = document.getElementById("flash-partition-wrap");
+const flashPartEl = document.getElementById("flash-partition");
+const flashPathEl = document.getElementById("flash-file-path");
+const browseFirmwareBtn = document.getElementById("browse-firmware-btn");
+const startFlashBtn = document.getElementById("start-flash-btn");
+const flashStatusBadge = document.getElementById("flash-status-badge");
+const flashLogEl = document.getElementById("flash-log");
+let flashPollTimer = null;
+
+flashModeEl.addEventListener("change", () => {
+  flashPartWrapEl.classList.toggle("hidden", flashModeEl.value !== "fastboot_img");
+});
+
+browseFirmwareBtn.addEventListener("click", async () => {
+  if (!state.bridgeUrl) {
+    showToast("Browse button ke liye Local USB Connector (PhoneDiagConnector.exe) chalayein, ya path paste karein.");
+    return;
+  }
+  browseFirmwareBtn.disabled = true;
+  try {
+    const res = await fetch(usbEndpoint("/pick-firmware"));
+    const data = await res.json();
+    if (data.ok && data.path) {
+      flashPathEl.value = data.path;
+    } else if (!data.ok) {
+      showToast(data.error || "Could not open file picker");
+    }
+  } catch {
+    showToast("USB Connector se file picker nahi khul saka.");
+  } finally {
+    browseFirmwareBtn.disabled = false;
+  }
+});
+
+startFlashBtn.addEventListener("click", async () => {
+  if (!state.selectedDevice) {
+    showToast("Pehle left panel se USB device select karein.");
+    return;
+  }
+  const mode = flashModeEl.value;
+  const partition = mode === "fastboot_img" ? flashPartEl.value : "";
+  const filePath = flashPathEl.value.trim();
+  if (!filePath) {
+    showToast("Firmware file path select ya paste karein.");
+    return;
+  }
+  const confirmMsg = `Device: ${state.selectedDevice.serial}\nMode: ${mode}${partition ? ` (${partition})` : ""}\nFile: ${filePath}\n\nGalat firmware flash karne se phone brick ho sakta hai. Continue karein?`;
+  if (!window.confirm(confirmMsg)) return;
+
+  clearInterval(flashPollTimer);
+  startFlashBtn.disabled = true;
+  flashStatusBadge.textContent = "Starting...";
+  flashStatusBadge.className = "badge";
+  flashLogEl.textContent = "Starting firmware flash job...\n";
+
+  try {
+    const res = await fetch(usbEndpoint("/flash"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        serial: state.selectedDevice.serial,
+        mode,
+        partition,
+        file_path: filePath,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) {
+      throw new Error(data.error || "Failed to start flash");
+    }
+
+    flashStatusBadge.textContent = "Flashing...";
+    const jobId = data.job_id;
+    flashPollTimer = setInterval(async () => {
+      try {
+        const sRes = await fetch(usbEndpoint(`/flash-status?job_id=${encodeURIComponent(jobId)}`));
+        const sData = await sRes.json();
+        if (!sRes.ok || !sData.ok) return;
+        const job = sData.job;
+        flashLogEl.textContent = (job.logs || []).join("\n") || "Running...";
+        flashLogEl.scrollTop = flashLogEl.scrollHeight;
+        if (job.status === "success" || job.status === "failed") {
+          clearInterval(flashPollTimer);
+          startFlashBtn.disabled = false;
+          flashStatusBadge.textContent = job.status === "success" ? "Success" : "Failed";
+          showToast(job.status === "success" ? "Firmware flash complete!" : "Firmware flash failed!");
+        }
+      } catch {}
+    }, 1200);
+  } catch (err) {
+    startFlashBtn.disabled = false;
+    flashStatusBadge.textContent = "Error";
+    flashLogEl.textContent = `Error: ${err.message}`;
+    showToast(err.message);
+  }
+});
+
 (async function init() {
   if (!(await ensureAuth())) return;
   initChecklist();

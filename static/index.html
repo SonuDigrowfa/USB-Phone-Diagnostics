@@ -197,6 +197,10 @@
             <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
             Crash &amp; Error Logs
           </button>
+          <button class="tab-btn" data-tab="firmware">
+            <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            Firmware Flash
+          </button>
         </nav>
 
         <!-- TAB 1: OVERVIEW -->
@@ -396,6 +400,65 @@
               </div>
             </div>
             <pre id="log-viewer" class="log-viewer">No error logs found.</pre>
+          </div>
+        </div>
+
+        <!-- TAB 5: FIRMWARE FLASH -->
+        <div id="tab-firmware" class="tab-panel">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2>Firmware Installer (ADB Sideload &amp; Fastboot)</h2>
+                <p class="muted" style="font-size:0.8rem;">
+                  Local PC par rakhi firmware file (<code>.zip</code> ya <code>.img</code>) ko USB ke through flash karein.
+                </p>
+              </div>
+              <span id="flash-status-badge" class="badge">Idle</span>
+            </div>
+
+            <div class="grid-2" style="margin-bottom:0.85rem;">
+              <div class="form-group" style="margin-bottom:0;">
+                <label for="flash-mode">Flash Mode</label>
+                <select id="flash-mode" class="input">
+                  <option value="sideload">ADB Sideload (Recovery .zip)</option>
+                  <option value="fastboot_zip">Fastboot Update (Full .zip)</option>
+                  <option value="fastboot_img">Fastboot Partition (.img)</option>
+                </select>
+              </div>
+              <div id="flash-partition-wrap" class="form-group hidden" style="margin-bottom:0;">
+                <label for="flash-partition">Target Partition</label>
+                <select id="flash-partition" class="input">
+                  <option value="boot">boot</option>
+                  <option value="init_boot">init_boot</option>
+                  <option value="recovery">recovery</option>
+                  <option value="vbmeta">vbmeta</option>
+                  <option value="dtbo">dtbo</option>
+                  <option value="super">super</option>
+                  <option value="system">system</option>
+                  <option value="vendor">vendor</option>
+                  <option value="vendor_boot">vendor_boot</option>
+                  <option value="radio">radio</option>
+                  <option value="bootloader">bootloader</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="flash-file-path">Firmware File Path (on your PC)</label>
+              <div style="display:flex;gap:0.5rem;">
+                <input id="flash-file-path" type="text" class="input" placeholder="C:\Firmware\update.zip" style="flex:1;" />
+                <button id="browse-firmware-btn" type="button" class="btn btn-secondary">Browse PC...</button>
+              </div>
+            </div>
+
+            <div class="banner banner-warn" style="margin-bottom:0.85rem;padding:0.75rem 1rem;">
+              <div>
+                <strong>Safety Warning:</strong> Sirf isi phone model ki verified firmware file select karein. Flash ke dauran USB cable na nikalen.
+              </div>
+              <button id="start-flash-btn" type="button" class="btn btn-danger">Start Firmware Flash</button>
+            </div>
+
+            <pre id="flash-log" class="log-viewer">Ready. Select flash mode, firmware file, and click Start Firmware Flash.</pre>
           </div>
         </div>
       </div>

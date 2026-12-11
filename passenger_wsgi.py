@@ -108,13 +108,13 @@ def _serve_static(start_response: Callable, rel_path: str) -> list[bytes]:
 
     ctype, _ = mimetypes.guess_type(str(target))
     data = target.read_bytes()
-    start_response(
-        _status_str(200),
-        [
-            ("Content-Type", ctype or "application/octet-stream"),
-            ("Content-Length", str(len(data))),
-        ],
-    )
+    headers = [
+        ("Content-Type", ctype or "application/octet-stream"),
+        ("Content-Length", str(len(data))),
+    ]
+    if target.suffix.lower() == ".html":
+        headers.append(("Cache-Control", "no-cache"))
+    start_response(_status_str(200), headers)
     return [data]
 
 

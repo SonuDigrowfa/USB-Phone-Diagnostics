@@ -811,8 +811,13 @@ const fwMatchPhoneBtn = document.getElementById("fw-match-phone-btn");
 const fwLibListEl = document.getElementById("fw-lib-list");
 
 async function loadFirmwareLibrary(query = "") {
+  const cleanQuery = query.trim();
+  if (!cleanQuery) {
+    fwLibListEl.innerHTML = `<div class="empty-state" style="padding:1rem;">Brand ya model search karein (e.g. Vivo, Infinix, Redmi), ya <strong>Match Connected Phone</strong> dabayein.</div>`;
+    return;
+  }
   try {
-    const res = await fetch(`/api/firmwares?q=${encodeURIComponent(query)}`);
+    const res = await fetch(`/api/firmwares?q=${encodeURIComponent(cleanQuery)}`);
     const data = await res.json();
     if (!res.ok || !data.ok) {
       fwLibListEl.innerHTML = `<div class="empty-state" style="padding:1rem;">Could not load firmware catalog.</div>`;

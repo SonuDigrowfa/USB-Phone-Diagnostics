@@ -405,6 +405,25 @@
 
         <!-- TAB 5: FIRMWARE FLASH -->
         <div id="tab-firmware" class="tab-panel">
+          <div class="card" style="margin-bottom:1rem;">
+            <div class="card-header">
+              <div>
+                <h2>Verified Firmware Library (Admin Catalog)</h2>
+                <p class="muted" style="font-size:0.8rem;">
+                  Admin dwara upload kiye gaye verified firmware files search aur download karein.
+                </p>
+              </div>
+              <button id="fw-match-phone-btn" type="button" class="btn btn-secondary btn-xs">Match Connected Phone</button>
+            </div>
+            <div style="display:flex;gap:0.5rem;margin-bottom:0.85rem;">
+              <input id="fw-lib-search" type="search" class="input" placeholder="Search brand, model, or build (e.g. Infinix X6517, Redmi)..." style="flex:1;" />
+              <button id="fw-lib-refresh-btn" type="button" class="btn btn-secondary">Search</button>
+            </div>
+            <div id="fw-lib-list" class="fw-lib-list">
+              <div class="empty-state" style="padding:1rem;">Loading firmware library...</div>
+            </div>
+          </div>
+
           <div class="card">
             <div class="card-header">
               <div>
@@ -416,8 +435,8 @@
               <span id="flash-status-badge" class="badge">Idle</span>
             </div>
 
-            <div class="grid-2" style="margin-bottom:0.85rem;">
-              <div class="form-group" style="margin-bottom:0;">
+            <div class="form-grid" style="margin-bottom:0.85rem;">
+              <div class="field">
                 <label for="flash-mode">Flash Mode</label>
                 <select id="flash-mode" class="input">
                   <option value="sideload">ADB Sideload (Recovery .zip)</option>
@@ -425,7 +444,7 @@
                   <option value="fastboot_img">Fastboot Partition (.img)</option>
                 </select>
               </div>
-              <div id="flash-partition-wrap" class="form-group hidden" style="margin-bottom:0;">
+              <div id="flash-partition-wrap" class="field hidden">
                 <label for="flash-partition">Target Partition</label>
                 <select id="flash-partition" class="input">
                   <option value="boot">boot</option>
@@ -441,24 +460,23 @@
                   <option value="bootloader">bootloader</option>
                 </select>
               </div>
-            </div>
-
-            <div class="form-group">
-              <label for="flash-file-path">Firmware File Path (on your PC)</label>
-              <div style="display:flex;gap:0.5rem;">
-                <input id="flash-file-path" type="text" class="input" placeholder="C:\Firmware\update.zip" style="flex:1;" />
-                <button id="browse-firmware-btn" type="button" class="btn btn-secondary">Browse PC...</button>
+              <div class="field" style="grid-column: 1 / -1;">
+                <label for="flash-file-path">Firmware File Path (on your PC)</label>
+                <div style="display:flex;gap:0.5rem;">
+                  <input id="flash-file-path" type="text" class="input" placeholder="C:\Firmware\update.zip" style="flex:1;" />
+                  <button id="browse-firmware-btn" type="button" class="btn btn-secondary">Browse PC...</button>
+                </div>
               </div>
             </div>
 
-            <div class="banner banner-warn" style="margin-bottom:0.85rem;padding:0.75rem 1rem;">
-              <div>
+            <div class="flash-alert">
+              <div class="flash-alert-text">
                 <strong>Safety Warning:</strong> Sirf isi phone model ki verified firmware file select karein. Flash ke dauran USB cable na nikalen.
               </div>
               <button id="start-flash-btn" type="button" class="btn btn-danger">Start Firmware Flash</button>
             </div>
 
-            <pre id="flash-log" class="log-viewer">Ready. Select flash mode, firmware file, and click Start Firmware Flash.</pre>
+            <pre id="flash-log" class="log-viewer flash-terminal">Ready. Select flash mode, firmware file, and click Start Firmware Flash.</pre>
           </div>
         </div>
       </div>

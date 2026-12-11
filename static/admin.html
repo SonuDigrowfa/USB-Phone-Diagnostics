@@ -182,6 +182,80 @@
         </table>
       </div>
     </div>
+
+    <div class="card">
+      <div class="card-header">
+        <div class="header-title">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          <h2>Add Verified Firmware Download Link</h2>
+        </div>
+      </div>
+      <form id="create-fw-form">
+        <div class="form-grid">
+          <div class="field">
+            <label for="fw-brand">Brand *</label>
+            <input id="fw-brand" class="input" type="text" placeholder="e.g. Infinix, Xiaomi, Samsung" required />
+          </div>
+          <div class="field">
+            <label for="fw-model">Model / Codename *</label>
+            <input id="fw-model" class="input" type="text" placeholder="e.g. X6517, Redmi Note 11" required />
+          </div>
+          <div class="field">
+            <label for="fw-version">Build / Android Version</label>
+            <input id="fw-version" class="input" type="text" placeholder="e.g. Android 13 V142" />
+          </div>
+          <div class="field">
+            <label for="fw-mode">Flash Mode</label>
+            <select id="fw-mode" class="input">
+              <option value="sideload">ADB Sideload (.zip)</option>
+              <option value="fastboot_zip">Fastboot Update (.zip)</option>
+              <option value="fastboot_img">Fastboot Partition (.img)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="fw-partition">Partition (if .img)</label>
+            <input id="fw-partition" class="input" type="text" placeholder="e.g. boot, recovery (optional)" />
+          </div>
+          <div class="field">
+            <label for="fw-size">File Size</label>
+            <input id="fw-size" class="input" type="text" placeholder="e.g. 2.4 GB" />
+          </div>
+          <div class="field" style="grid-column: span 2;">
+            <label for="fw-url">Download URL (Drive / Mega / Direct Link) *</label>
+            <input id="fw-url" class="input" type="url" placeholder="https://..." required />
+          </div>
+          <div class="field" style="grid-column: span 2;">
+            <label for="fw-notes">Notes / Instructions</label>
+            <input id="fw-notes" class="input" type="text" placeholder="e.g. Official OTA zip, flash via Recovery ADB sideload" />
+          </div>
+          <div class="field" style="display:flex; align-items:flex-end;">
+            <button type="submit" class="btn btn-primary" style="width:100%;">+ Add Firmware</button>
+          </div>
+        </div>
+      </form>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h2>Uploaded Firmware Catalog</h2>
+        <input id="fw-search" class="input" type="search" placeholder="Search brand, model, version..." />
+      </div>
+      <div class="table-wrap">
+        <table class="proc-table">
+          <thead>
+            <tr>
+              <th>Brand &amp; Model</th>
+              <th>Version</th>
+              <th>Mode</th>
+              <th>Size</th>
+              <th>Link</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="fw-tbody"></tbody>
+        </table>
+      </div>
+    </div>
   </main>
 
   <div id="toast" class="toast hidden"></div>

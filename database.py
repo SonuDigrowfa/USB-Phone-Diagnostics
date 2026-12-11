@@ -87,6 +87,19 @@ def init_db() -> None:
                 expires_at TEXT NOT NULL,
                 FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
             );
+
+            CREATE TABLE IF NOT EXISTS firmwares (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                brand TEXT NOT NULL,
+                model TEXT NOT NULL,
+                version TEXT NOT NULL DEFAULT '',
+                mode TEXT NOT NULL DEFAULT 'sideload',
+                partition TEXT NOT NULL DEFAULT '',
+                download_url TEXT NOT NULL,
+                file_size TEXT NOT NULL DEFAULT '',
+                notes TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL
+            );
             """
         )
 
@@ -415,3 +428,69 @@ def update_remote_session(
             ),
         )
     return get_remote_session(code)
+
+
+def list_firmwares(query: str = "") -> list[dict[str, Any]]:
+    """List verified firmware packages, optionally filtered by brand/model/version."""
+    q = query.strip().lower()
+    with _connect() as conn:
+        if q:
+            like = f"%{q}%"
+            rows = conn.execute(
+                """
+                SELECT * FROM firmwares
+                WHERE lower(brand) LIKE ? OR lower(model) LIKE ? OR lower(version) LIKE ? OR lower(notes) LIKE ?
+                ORDER BY id DESC
+                """,
+                (like, like, like, like),
+            ).fetchall()
+        else:
+            rows = conn.execute("SELECT * FROM firmwares ORDER BY id DESC").fetchall()
+        return [dict(r) for r in rows]
+
+
+def create_firmware(
+    brand: str,
+    model: str,
+    download_url: str,
+    version: str = "",
+    mode: str = "sideload",
+    partition: str = "",
+    file_size: str = "",
+    notes: str = "",
+) -> dict[str, Any]:
+    """Add a verified firmware download entry to the catalog."""
+    clean_brand = brand.strip()
+    clean_model = model.strip()
+    clean_url = download_url.strip()
+    if not clean_brand or not clean_model or not clean_url:
+        raise ValueError("Brand, model, and download URL are required.")
+    if not (clean_url.startswith("http://") or clean_url.startswith("https://")):
+        raise ValueError("Download URL must start with http:// or https://")
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    with _connect() as conn:
+        cur = conn.execute(
+            """
+            INSERT INTO firmwares (brand, model, version, mode, partition, download_url, file_size, notes, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                clean_brand,
+                clean_model,
+                version.strip(),
+                mode.strip() or "sideload",
+                partition.strip(),
+                clean_url,
+                file_size.strip(),
+                notes.strip(),
+                now,
+            ),
+        )
+        row = conn.execute("SELECT * FROM firmwares WHERE id = ?", (cur.lastrowid,)).fetchone()
+        return dict(row)
+
+
+def delete_firmware(fw_id: int) -> None:
+    """Delete a firmware entry by ID."""
+    with _connect() as conn:
+        conn.execute("DELETE FROM firmwares WHERE id = ?", (fw_id,))

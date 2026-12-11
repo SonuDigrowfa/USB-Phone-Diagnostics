@@ -1,4 +1,4 @@
-﻿"""WSGI entrypoint for PythonAnywhere, Gunicorn, and standard WSGI servers.
+"""WSGI entrypoint for PythonAnywhere, Gunicorn, and standard WSGI servers.
 
 Supports all Auth, Admin Panel, Shop Workbench, Remote Support, and Static routes
 using only Python's standard library.
@@ -21,13 +21,16 @@ if str(BASE_DIR) not in sys.path:
 
 from database import (
     authenticate_user,
+    create_firmware,
     create_remote_session,
     create_shop_user,
+    delete_firmware,
     delete_session,
     delete_shop_user,
     get_remote_session,
     get_user_by_token,
     init_db,
+    list_firmwares,
     list_reports_for_user,
     list_shops,
     save_report,
@@ -222,6 +225,13 @@ def application(environ: dict[str, Any], start_response: Callable) -> list[bytes
                 return err or []
             return _json_response(start_response, {"ok": True, "reports": list_reports_for_user(user["id"])})
 
+        if path == "/api/firmwares":
+            _, err = require_auth()
+            if err:
+                return err
+            q = query.get("q", [""])[0]
+            return _json_response(start_response, {"ok": True, "firmwares": list_firmwares(q)})
+
         if path == "/api/screenshot":
             _, err = require_auth()
             if err:
@@ -277,6 +287,25 @@ def application(environ: dict[str, Any], start_response: Callable) -> list[bytes
                     duration_days=int(data.get("duration_days", 30)),
                 )
                 return _json_response(start_response, {"ok": True, "shop": shop}, 201)
+            except Exception as exc:
+                return _json_response(start_response, {"ok": False, "error": str(exc)}, 400)
+
+        if path == "/api/admin/firmwares":
+            _, err = require_auth(admin_only=True)
+            if err:
+                return err
+            try:
+                fw = create_firmware(
+                    brand=str(data.get("brand", "")),
+                    model=str(data.get("model", "")),
+                    download_url=str(data.get("download_url", "")),
+                    version=str(data.get("version", "")),
+                    mode=str(data.get("mode", "sideload")),
+                    partition=str(data.get("partition", "")),
+                    file_size=str(data.get("file_size", "")),
+                    notes=str(data.get("notes", "")),
+                )
+                return _json_response(start_response, {"ok": True, "firmware": fw}, 201)
             except Exception as exc:
                 return _json_response(start_response, {"ok": False, "error": str(exc)}, 400)
 
@@ -377,6 +406,17 @@ def application(environ: dict[str, Any], start_response: Callable) -> list[bytes
         try:
             shop_id = int(query.get("id", ["0"])[0])
             delete_shop_user(shop_id)
+            return _json_response(start_response, {"ok": True})
+        except Exception as exc:
+            return _json_response(start_response, {"ok": False, "error": str(exc)}, 400)
+
+    if method == "DELETE" and path == "/api/admin/firmwares":
+        _, err = require_auth(admin_only=True)
+        if err:
+            return err
+        try:
+            fw_id = int(query.get("id", ["0"])[0])
+            delete_firmware(fw_id)
             return _json_response(start_response, {"ok": True})
         except Exception as exc:
             return _json_response(start_response, {"ok": False, "error": str(exc)}, 400)

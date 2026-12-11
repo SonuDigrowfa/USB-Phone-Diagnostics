@@ -214,5 +214,114 @@ document.getElementById("logout-btn").addEventListener("click", async () => {
 (async function init() {
   if (await ensureAdmin()) {
     await loadShops();
+    await loadFirmwares();
   }
 })();
+
+// Firmware Catalog Management
+const fwTbody = document.getElementById("fw-tbody");
+const fwSearchEl = document.getElementById("fw-search");
+let allFirmwares = [];
+
+async function loadFirmwares() {
+  const res = await fetch("/api/firmwares");
+  const data = await res.json();
+  if (!data.ok) return;
+  allFirmwares = data.firmwares || [];
+  renderFirmwares();
+}
+
+function renderFirmwares() {
+  const q = (fwSearchEl.value || "").trim().toLowerCase();
+  const filtered = allFirmwares.filter((fw) =>
+    !q ||
+    fw.brand.toLowerCase().includes(q) ||
+    fw.model.toLowerCase().includes(q) ||
+    (fw.version || "").toLowerCase().includes(q) ||
+    (fw.notes || "").toLowerCase().includes(q)
+  );
+  fwTbody.innerHTML = "";
+  if (filtered.length === 0) {
+    fwTbody.innerHTML = '<tr><td colspan="6" class="muted" style="text-align:center;padding:1.25rem;">No firmware links added yet.</td></tr>';
+    return;
+  }
+  filtered.forEach((fw) => {
+    const tr = document.createElement("tr");
+
+    const tdModel = document.createElement("td");
+    tdModel.innerHTML = `<strong></strong><br><span class="muted"></span>`;
+    tdModel.querySelector("strong").textContent = `${fw.brand} ${fw.model}`;
+    tdModel.querySelector("span").textContent = fw.notes || "-";
+
+    const tdVer = document.createElement("td");
+    tdVer.textContent = fw.version || "-";
+
+    const tdMode = document.createElement("td");
+    const tag = document.createElement("span");
+    tag.className = "mode-tag";
+    tag.textContent = fw.partition ? `${fw.mode} (${fw.partition})` : fw.mode;
+    tdMode.appendChild(tag);
+
+    const tdSize = document.createElement("td");
+    tdSize.textContent = fw.file_size || "-";
+
+    const tdLink = document.createElement("td");
+    const a = document.createElement("a");
+    a.href = fw.download_url;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    a.className = "btn btn-secondary btn-xs";
+    a.textContent = "Open Link";
+    tdLink.appendChild(a);
+
+    const tdAct = document.createElement("td");
+    const delBtn = document.createElement("button");
+    delBtn.className = "btn btn-secondary btn-xs";
+    delBtn.style.color = "#fca5a5";
+    delBtn.textContent = "Delete";
+    delBtn.addEventListener("click", async () => {
+      if (!confirm(`Delete firmware '${fw.brand} ${fw.model}'?`)) return;
+      const r = await fetch(`/api/admin/firmwares?id=${fw.id}`, { method: "DELETE" });
+      const d = await r.json();
+      if (d.ok) {
+        showToast("Firmware deleted");
+        loadFirmwares();
+      } else {
+        showToast(d.error || "Delete failed");
+      }
+    });
+    tdAct.appendChild(delBtn);
+
+    tr.append(tdModel, tdVer, tdMode, tdSize, tdLink, tdAct);
+    fwTbody.appendChild(tr);
+  });
+}
+
+document.getElementById("create-fw-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const payload = {
+    brand: document.getElementById("fw-brand").value,
+    model: document.getElementById("fw-model").value,
+    version: document.getElementById("fw-version").value,
+    mode: document.getElementById("fw-mode").value,
+    partition: document.getElementById("fw-partition").value,
+    file_size: document.getElementById("fw-size").value,
+    download_url: document.getElementById("fw-url").value,
+    notes: document.getElementById("fw-notes").value,
+  };
+  const res = await fetch("/api/admin/firmwares", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!data.ok) {
+    showToast(data.error || "Failed to add firmware");
+    return;
+  }
+  e.target.reset();
+  showToast(`Firmware '${data.firmware.brand} ${data.firmware.model}' added!`);
+  loadFirmwares();
+});
+
+fwSearchEl.addEventListener("input", renderFirmwares);

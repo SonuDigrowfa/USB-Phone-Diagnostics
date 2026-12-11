@@ -804,10 +804,89 @@ startFlashBtn.addEventListener("click", async () => {
   }
 });
 
+// Firmware Library (Admin Catalog Search & Download)
+const fwLibSearchEl = document.getElementById("fw-lib-search");
+const fwLibRefreshBtn = document.getElementById("fw-lib-refresh-btn");
+const fwMatchPhoneBtn = document.getElementById("fw-match-phone-btn");
+const fwLibListEl = document.getElementById("fw-lib-list");
+
+async function loadFirmwareLibrary(query = "") {
+  try {
+    const res = await fetch(`/api/firmwares?q=${encodeURIComponent(query)}`);
+    const data = await res.json();
+    if (!res.ok || !data.ok) {
+      fwLibListEl.innerHTML = `<div class="empty-state" style="padding:1rem;">Could not load firmware catalog.</div>`;
+      return;
+    }
+    const items = data.firmwares || [];
+    fwLibListEl.innerHTML = "";
+    if (items.length === 0) {
+      fwLibListEl.innerHTML = `<div class="empty-state" style="padding:1rem;">No matching firmware found. Admin can add links in Admin Panel.</div>`;
+      return;
+    }
+    items.forEach((fw) => {
+      const row = document.createElement("div");
+      row.className = "fw-lib-item";
+
+      const meta = document.createElement("div");
+      meta.className = "fw-lib-meta";
+      const title = document.createElement("strong");
+      title.textContent = `${fw.brand} ${fw.model}${fw.version ? " • " + fw.version : ""}`;
+      const sub = document.createElement("span");
+      const modeLabel = fw.partition ? `${fw.mode} (${fw.partition})` : fw.mode;
+      sub.textContent = [modeLabel, fw.file_size, fw.notes].filter(Boolean).join(" · ");
+      meta.append(title, sub);
+
+      const actions = document.createElement("div");
+      actions.className = "btn-row";
+
+      const useBtn = document.createElement("button");
+      useBtn.type = "button";
+      useBtn.className = "btn btn-secondary btn-xs";
+      useBtn.textContent = "Select Mode";
+      useBtn.addEventListener("click", () => {
+        flashModeEl.value = fw.mode || "sideload";
+        flashPartWrapEl.classList.toggle("hidden", flashModeEl.value !== "fastboot_img");
+        if (fw.partition) flashPartEl.value = fw.partition;
+        showToast(`Mode set to ${flashModeEl.value}. Download file and click Browse PC.`);
+      });
+
+      const dlLink = document.createElement("a");
+      dlLink.href = fw.download_url;
+      dlLink.target = "_blank";
+      dlLink.rel = "noopener noreferrer";
+      dlLink.className = "btn btn-primary btn-xs";
+      dlLink.textContent = "Download Firmware";
+
+      actions.append(useBtn, dlLink);
+      row.append(meta, actions);
+      fwLibListEl.appendChild(row);
+    });
+  } catch {
+    fwLibListEl.innerHTML = `<div class="empty-state" style="padding:1rem;">Error loading firmware catalog.</div>`;
+  }
+}
+
+fwLibRefreshBtn.addEventListener("click", () => loadFirmwareLibrary(fwLibSearchEl.value));
+fwLibSearchEl.addEventListener("input", () => loadFirmwareLibrary(fwLibSearchEl.value));
+fwMatchPhoneBtn.addEventListener("click", () => {
+  const model =
+    (state.lastReport && state.lastReport.device && state.lastReport.device.model) ||
+    (state.selectedDevice && state.selectedDevice.model) ||
+    "";
+  if (!model) {
+    showToast("Pehle koi connected phone select karein.");
+    return;
+  }
+  fwLibSearchEl.value = model;
+  loadFirmwareLibrary(model);
+});
+
 (async function init() {
   if (!(await ensureAuth())) return;
   initChecklist();
   await checkEnvironment();
   await loadDevices();
   await loadHistory();
+  await loadFirmwareLibrary();
 })();

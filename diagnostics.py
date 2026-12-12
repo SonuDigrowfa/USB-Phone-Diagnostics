@@ -778,10 +778,12 @@ def perform_device_action(serial: str, mode: str, action: str) -> str:
         "open_settings": ["shell", "am", "start", "-a", "android.settings.SETTINGS"],
         "open_battery_settings": ["shell", "am", "start", "-a", "android.intent.action.POWER_USAGE_SUMMARY"],
         "open_device_info": ["shell", "am", "start", "-a", "android.settings.DEVICE_INFO_SETTINGS"],
+        "frp_factory_reset": ["shell", "recovery", "--wipe_data"],
     }
     allowed_fastboot = {
         "reboot_normal": ["reboot"],
         "reboot_bootloader": ["reboot-bootloader"],
+        "frp_factory_reset": ["erase", "userdata"],
     }
 
     if mode == "ios":
@@ -818,6 +820,38 @@ def perform_device_action(serial: str, mode: str, action: str) -> str:
     adb_path = find_tool("adb")
     if not adb_path:
         raise RuntimeError("ADB tool not found.")
+
+    if action == "frp_factory_reset":
+        # Step 1: remove Google accounts so FRP does not re-lock after wipe.
+        # Step 2: clear Google Play Services data/cache.
+        # Step 3: factory wipe /data via recovery.
+        steps = [
+            (
+                "Remove Google accounts",
+                ["shell", "content", "delete", "--uri", "content://com.google.android.gms.settings/.accounts"],
+            ),
+            ("Clear Google Play Services data", ["shell", "pm", "clear", "com.google.android.gms"]),
+            ("Factory wipe data", ["shell", "recovery", "--wipe_data"]),
+        ]
+        for label, args in steps:
+            rc, _, err = run_cmd([adb_path, "-s", serial, *args], timeout=15)
+            if rc != 0:
+                raise RuntimeError(f"{label} failed: {err or 'ADB command failed'}")
+        return (
+            f"FRP factory reset completed on {serial}: Google accounts removed, "
+            "Google Play Services data cleared, and /data wiped."
+        )
+
+    if action == "frp_check":
+        frp_pst = _adb_shell(adb_path, serial, "getprop ro.frp.pst").strip()
+        accounts = _adb_shell(adb_path, serial, "dumpsys account | grep -i google")
+        has_google_account = "Account {" in accounts or "com.google" in accounts
+        if frp_pst and frp_pst not in ("null", "(null)", ""):
+            return f"FRP status on {serial}: LOCKED (FRP partition: {frp_pst})."
+        if has_google_account:
+            return f"FRP status on {serial}: Google account found — FRP lock may be active after factory reset."
+        return f"FRP status on {serial}: No FRP lock detected (no FRP partition, no Google account)."
+
     if action not in allowed_adb:
         raise ValueError(f"Unsupported action: {action}")
     rc, _, err = run_cmd([adb_path, "-s", serial, *allowed_adb[action]], timeout=10)

@@ -6,7 +6,7 @@ Ek Python + Web-based diagnostic workbench jo USB ke through connected Android p
 - **Live USB Device Detection:** ADB aur Fastboot mode mein connected phones ko automatically detect karta hai.
 - **Fault Analyzer & Health Score (0–100):** Overheating, battery health failure, low storage, high RAM pressure, bootloop (Fastboot stuck), aur app crashes (`FATAL EXCEPTION` / `ANR`) ko flag karta hai.
 - **Hardware & Process Inspector:** SoC/CPU architecture, cores, screen resolution, uptime, detected sensors, aur top CPU/RAM processes dikhata hai.
-- **Device Actions & Live Screenshot:** Safe reboot controls (Normal / Recovery / Bootloader), logcat clear, aur live phone screenshot capture & PNG download.
+- **Device Actions & Live Screenshot:** Safe reboot controls (Normal / Recovery / Bootloader), logcat clear, **FRP (Factory Reset Protection) lock check & factory reset**, aur live phone screenshot capture & PNG download.
 - **Technician Physical Checklist & Reports:** Manual hardware tests (Touch, Display, Speaker, Mic, Camera, Charging Port) mark karke **Print / PDF** ya **JSON** report export kar sakte hain.
 - **Zero External Dependencies:** Sirf Python standard library par chalta hai.
 

@@ -471,7 +471,8 @@ document.querySelectorAll(".action-btn").forEach((btn) => {
   btn.addEventListener("click", async () => {
     if (!state.selectedDevice) return;
     const action = btn.dataset.action;
-    if (action.startsWith("reboot_") && !confirm(`Confirm ${action.replace("_", " ")} on ${state.selectedDevice.model}?`)) {
+    const destructive = action.startsWith("reboot_") || action === "frp_factory_reset";
+    if (destructive && !confirm(`Confirm ${action.replace(/_/g, " ")} on ${state.selectedDevice.model}?`)) {
       return;
     }
     try {

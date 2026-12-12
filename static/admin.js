@@ -45,7 +45,54 @@ function updateKPIs() {
   document.getElementById("kpi-active").textContent = String(active);
   document.getElementById("kpi-inactive").textContent = String(inactive);
   document.getElementById("kpi-scans").textContent = String(scans);
+  const navShopsCount = document.getElementById("nav-shops-count");
+  if (navShopsCount) navShopsCount.textContent = String(state.shops.length);
 }
+
+const PAGE_SIZE = 10;
+let shopsPage = 1;
+let fwPage = 1;
+
+function renderPagination(containerEl, totalItems, currentPage, pageSize, onPageChange) {
+  if (!containerEl) return;
+  containerEl.innerHTML = "";
+  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+  const info = document.createElement("span");
+  info.className = "muted";
+  info.style.fontSize = "0.78rem";
+  info.textContent = `Showing page ${currentPage} of ${totalPages} (${totalItems} total)`;
+
+  const btnRow = document.createElement("div");
+  btnRow.className = "btn-row";
+
+  const prevBtn = document.createElement("button");
+  prevBtn.type = "button";
+  prevBtn.className = "btn btn-secondary btn-xs";
+  prevBtn.textContent = "← Prev";
+  prevBtn.disabled = currentPage <= 1;
+  prevBtn.addEventListener("click", () => onPageChange(currentPage - 1));
+
+  const nextBtn = document.createElement("button");
+  nextBtn.type = "button";
+  nextBtn.className = "btn btn-secondary btn-xs";
+  nextBtn.textContent = "Next →";
+  nextBtn.disabled = currentPage >= totalPages;
+  nextBtn.addEventListener("click", () => onPageChange(currentPage + 1));
+
+  btnRow.append(prevBtn, nextBtn);
+  containerEl.append(info, btnRow);
+}
+
+// Sidebar Navigation
+document.querySelectorAll(".nav-item").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".nav-item").forEach((b) => b.classList.remove("active"));
+    document.querySelectorAll(".admin-section").forEach((s) => s.classList.remove("active"));
+    btn.classList.add("active");
+    const target = document.getElementById(`sec-${btn.dataset.section}`);
+    if (target) target.classList.add("active");
+  });
+});
 
 function renderShops() {
   const q = (searchEl.value || "").trim().toLowerCase();
@@ -58,17 +105,24 @@ function renderShops() {
       )
     : state.shops;
 
+  const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
+  if (shopsPage > totalPages) shopsPage = totalPages;
+  const start = (shopsPage - 1) * PAGE_SIZE;
+  const pageItems = list.slice(start, start + PAGE_SIZE);
+
   const tbody = document.getElementById("shops-tbody");
+  const pagEl = document.getElementById("shops-pagination");
   tbody.innerHTML = "";
 
   if (list.length === 0) {
     const tr = document.createElement("tr");
     tr.innerHTML = '<td colspan="8" class="muted" style="text-align:center;padding:1.5rem;">No mobile shops registered yet.</td>';
     tbody.appendChild(tr);
+    renderPagination(pagEl, 0, 1, PAGE_SIZE, () => {});
     return;
   }
 
-  for (const s of list) {
+  for (const s of pageItems) {
     const tr = document.createElement("tr");
 
     const tdId = document.createElement("td");
@@ -147,6 +201,10 @@ function renderShops() {
     tr.append(tdId, tdShop, tdPhone, tdPlan, tdStatus, tdExp, tdScans, tdAct);
     tbody.appendChild(tr);
   }
+  renderPagination(pagEl, list.length, shopsPage, PAGE_SIZE, (p) => {
+    shopsPage = p;
+    renderShops();
+  });
 }
 
 async function updateShop(id, payload) {
@@ -204,7 +262,10 @@ document.getElementById("create-shop-form").addEventListener("submit", async (e)
   loadShops();
 });
 
-searchEl.addEventListener("input", renderShops);
+  searchEl.addEventListener("input", () => {
+    shopsPage = 1;
+    renderShops();
+  });
 
 document.getElementById("logout-btn").addEventListener("click", async () => {
   await fetch("/api/auth/logout", { method: "POST" });
@@ -241,6 +302,8 @@ async function loadFirmwares() {
   const data = await res.json();
   if (!data.ok) return;
   allFirmwares = data.firmwares || [];
+  const navFwCount = document.getElementById("nav-fw-count");
+  if (navFwCount) navFwCount.textContent = String(allFirmwares.length);
   renderFirmwares();
 }
 
@@ -253,12 +316,19 @@ function renderFirmwares() {
     (fw.version || "").toLowerCase().includes(q) ||
     (fw.notes || "").toLowerCase().includes(q)
   );
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  if (fwPage > totalPages) fwPage = totalPages;
+  const start = (fwPage - 1) * PAGE_SIZE;
+  const pageItems = filtered.slice(start, start + PAGE_SIZE);
+
+  const pagEl = document.getElementById("fw-pagination");
   fwTbody.innerHTML = "";
   if (filtered.length === 0) {
     fwTbody.innerHTML = '<tr><td colspan="6" class="muted" style="text-align:center;padding:1.25rem;">No firmware links added yet.</td></tr>';
+    renderPagination(pagEl, 0, 1, PAGE_SIZE, () => {});
     return;
   }
-  filtered.forEach((fw) => {
+  pageItems.forEach((fw) => {
     const tr = document.createElement("tr");
 
     const tdModel = document.createElement("td");
@@ -331,6 +401,10 @@ function renderFirmwares() {
     tr.append(tdModel, tdVer, tdMode, tdSize, tdLink, tdAct);
     fwTbody.appendChild(tr);
   });
+  renderPagination(pagEl, filtered.length, fwPage, PAGE_SIZE, (p) => {
+    fwPage = p;
+    renderFirmwares();
+  });
 }
 
 fwForm.addEventListener("submit", async (e) => {
@@ -363,4 +437,7 @@ fwForm.addEventListener("submit", async (e) => {
   loadFirmwares();
 });
 
-fwSearchEl.addEventListener("input", renderFirmwares);
+fwSearchEl.addEventListener("input", () => {
+  fwPage = 1;
+  renderFirmwares();
+});

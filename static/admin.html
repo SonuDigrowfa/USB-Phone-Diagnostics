@@ -6,13 +6,103 @@
   <title>Admin Panel - Mobile Shop Subscriptions</title>
   <link rel="stylesheet" href="/style.css?v=3" />
   <style>
-    .admin-container {
-      max-width: 1400px;
+    .admin-shell {
+      max-width: 1440px;
       margin: 0 auto;
       padding: 1.25rem 1.5rem;
+      display: grid;
+      grid-template-columns: 240px 1fr;
+      gap: 1.25rem;
+      align-items: start;
+    }
+    .admin-sidebar {
+      position: sticky;
+      top: 76px;
+      display: flex;
+      flex-direction: column;
+      gap: 0.45rem;
+      padding: 0.9rem;
+    }
+    .admin-sidebar-title {
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      padding: 0.25rem 0.65rem 0.5rem;
+    }
+    .nav-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.6rem;
+      width: 100%;
+      padding: 0.62rem 0.8rem;
+      border: 1px solid transparent;
+      border-radius: 9px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: left;
+      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+    .nav-item:hover {
+      background: var(--surface-hover);
+      color: var(--text);
+    }
+    .nav-item.active {
+      background: rgba(59, 130, 246, 0.15);
+      border-color: rgba(59, 130, 246, 0.4);
+      color: #93c5fd;
+    }
+    .nav-item-left {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+    }
+    .admin-main {
       display: flex;
       flex-direction: column;
       gap: 1.15rem;
+      min-width: 0;
+    }
+    .admin-section {
+      display: none;
+      flex-direction: column;
+      gap: 1.15rem;
+    }
+    .admin-section.active {
+      display: flex;
+    }
+    .pagination-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      padding-top: 0.85rem;
+      margin-top: 0.5rem;
+      border-top: 1px solid var(--border);
+    }
+    @media (max-width: 900px) {
+      .admin-shell {
+        grid-template-columns: 1fr;
+      }
+      .admin-sidebar {
+        position: static;
+        flex-direction: row;
+        flex-wrap: wrap;
+      }
+      .admin-sidebar-title {
+        display: none;
+      }
+      .nav-item {
+        width: auto;
+        flex: 1;
+        min-width: 130px;
+      }
     }
     .kpi-card {
       display: flex;
@@ -85,8 +175,34 @@
     </div>
   </header>
 
-  <main class="admin-container">
-    <div class="grid-4">
+  <main class="admin-shell">
+    <aside class="admin-sidebar card">
+      <div class="admin-sidebar-title">Admin Menu</div>
+      <button type="button" class="nav-item active" data-section="shops">
+        <span class="nav-item-left">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          Users &amp; Shops
+        </span>
+        <span id="nav-shops-count" class="badge">0</span>
+      </button>
+      <button type="button" class="nav-item" data-section="firmwares">
+        <span class="nav-item-left">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          Firmware Files
+        </span>
+        <span id="nav-fw-count" class="badge">0</span>
+      </button>
+      <button type="button" class="nav-item" data-section="settings">
+        <span class="nav-item-left">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          Settings
+        </span>
+      </button>
+    </aside>
+
+    <div class="admin-main">
+      <section id="sec-shops" class="admin-section active">
+        <div class="grid-4">
       <div class="card kpi-card card-blue">
         <span class="muted">Total Mobile Shops</span>
         <strong id="kpi-total" class="kpi-val" style="color:#60a5fa">0</strong>
@@ -181,8 +297,11 @@
           <tbody id="shops-tbody"></tbody>
         </table>
       </div>
+      <div id="shops-pagination" class="pagination-bar"></div>
     </div>
+      </section>
 
+      <section id="sec-firmwares" class="admin-section">
     <div class="card">
       <div class="card-header">
         <div class="header-title">
@@ -256,11 +375,32 @@
           <tbody id="fw-tbody"></tbody>
         </table>
       </div>
+      <div id="fw-pagination" class="pagination-bar"></div>
+    </div>
+      </section>
+
+      <section id="sec-settings" class="admin-section">
+        <div class="card">
+          <div class="card-header">
+            <h2>Admin &amp; System Settings</h2>
+          </div>
+          <div class="form-grid">
+            <div class="field">
+              <label>Diagnostics Workbench</label>
+              <a href="/" class="btn btn-primary">Open USB Diagnostics Workbench</a>
+            </div>
+            <div class="field">
+              <label>USB Connector Installer</label>
+              <a href="/api/download-connector" class="btn btn-secondary">Download PhoneDiagConnector.exe</a>
+            </div>
+          </div>
+        </div>
+      </section>
     </div>
   </main>
 
   <div id="toast" class="toast hidden"></div>
 
-  <script src="/admin.js?v=4"></script>
+  <script src="/admin.js?v=5"></script>
 </body>
 </html>

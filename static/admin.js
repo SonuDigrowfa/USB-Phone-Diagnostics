@@ -189,13 +189,18 @@ function renderShops() {
       if (np && np.trim()) updateShop(s.id, { new_password: np.trim() });
     });
 
+    const editShopBtn = document.createElement("button");
+    editShopBtn.className = "btn btn-secondary btn-xs";
+    editShopBtn.textContent = "Edit";
+    editShopBtn.addEventListener("click", () => startEditShop(s));
+
     const delBtn = document.createElement("button");
     delBtn.className = "btn btn-secondary btn-xs";
     delBtn.style.color = "#fca5a5";
     delBtn.textContent = "Delete";
     delBtn.addEventListener("click", () => deleteShop(s.id, s.username));
 
-    btnRow.append(toggleBtn, extBtn, pwdBtn, delBtn);
+    btnRow.append(editShopBtn, toggleBtn, extBtn, pwdBtn, delBtn);
     tdAct.appendChild(btnRow);
 
     tr.append(tdId, tdShop, tdPhone, tdPlan, tdStatus, tdExp, tdScans, tdAct);
@@ -234,16 +239,92 @@ async function deleteShop(id, username) {
   loadShops();
 }
 
-document.getElementById("create-shop-form").addEventListener("submit", async (e) => {
+const shopForm = document.getElementById("create-shop-form");
+const shopSubmitBtn = document.getElementById("shop-submit-btn");
+const shopCancelEditBtn = document.getElementById("shop-cancel-edit-btn");
+const shopUsernameEl = document.getElementById("shop-username");
+const shopPasswordEl = document.getElementById("shop-password");
+const shopPasswordLabel = document.getElementById("shop-password-label");
+const shopDaysEl = document.getElementById("shop-days");
+const shopDaysLabel = document.getElementById("shop-days-label");
+let editingShopId = null;
+
+function resetShopForm() {
+  editingShopId = null;
+  shopForm.reset();
+  shopUsernameEl.disabled = false;
+  shopPasswordEl.required = true;
+  shopPasswordEl.placeholder = "Set password";
+  shopPasswordLabel.textContent = "Password *";
+  shopDaysEl.required = true;
+  shopDaysEl.value = "30";
+  shopDaysLabel.textContent = "Validity (Days)";
+  shopSubmitBtn.textContent = "+ Create Shop ID";
+  shopCancelEditBtn.classList.add("hidden");
+}
+
+function startEditShop(s) {
+  editingShopId = s.id;
+  document.getElementById("shop-name").value = s.shop_name || "";
+  document.getElementById("owner-name").value = s.owner_name || "";
+  document.getElementById("shop-phone").value = s.phone || "";
+  shopUsernameEl.value = s.username || "";
+  shopUsernameEl.disabled = true;
+  shopPasswordEl.value = "";
+  shopPasswordEl.required = false;
+  shopPasswordEl.placeholder = "Leave blank to keep current";
+  shopPasswordLabel.textContent = "New Password (optional)";
+  document.getElementById("shop-plan").value = s.plan || "pro";
+  shopDaysEl.value = "";
+  shopDaysEl.required = false;
+  shopDaysEl.placeholder = "Add extra days (optional)";
+  shopDaysLabel.textContent = "Extend Days (optional)";
+  shopSubmitBtn.textContent = "Save Changes";
+  shopCancelEditBtn.classList.remove("hidden");
+  shopForm.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+shopCancelEditBtn.addEventListener("click", resetShopForm);
+
+shopForm.addEventListener("submit", async (e) => {
   e.preventDefault();
+  if (editingShopId !== null) {
+    const patchPayload = {
+      id: editingShopId,
+      shop_name: document.getElementById("shop-name").value,
+      owner_name: document.getElementById("owner-name").value,
+      phone: document.getElementById("shop-phone").value,
+      plan: document.getElementById("shop-plan").value,
+    };
+    const np = shopPasswordEl.value.trim();
+    if (np) patchPayload.new_password = np;
+    const ed = Number(shopDaysEl.value || 0);
+    if (ed > 0) patchPayload.extend_days = ed;
+
+    const res = await fetch("/api/admin/shops", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(patchPayload),
+    });
+    const data = await res.json();
+    if (!data.ok) {
+      showToast(data.error || "Failed to update shop");
+      return;
+    }
+    resetShopForm();
+    showToast(`Shop '${data.shop.username}' updated!`);
+    loadShops();
+    return;
+  }
+
   const payload = {
     shop_name: document.getElementById("shop-name").value,
     owner_name: document.getElementById("owner-name").value,
     phone: document.getElementById("shop-phone").value,
-    username: document.getElementById("shop-username").value,
-    password: document.getElementById("shop-password").value,
+    username: shopUsernameEl.value,
+    password: shopPasswordEl.value,
     plan: document.getElementById("shop-plan").value,
-    duration_days: Number(document.getElementById("shop-days").value || 30),
+    duration_days: Number(shopDaysEl.value || 30),
   };
 
   const res = await fetch("/api/admin/shops", {
@@ -256,8 +337,7 @@ document.getElementById("create-shop-form").addEventListener("submit", async (e)
     showToast(data.error || "Failed to create shop");
     return;
   }
-  e.target.reset();
-  document.getElementById("shop-days").value = "30";
+  resetShopForm();
   showToast(`Shop ID '${data.shop.username}' created!`);
   loadShops();
 });

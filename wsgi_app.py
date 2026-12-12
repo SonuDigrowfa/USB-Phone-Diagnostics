@@ -395,6 +395,9 @@ def application(environ: dict[str, Any], start_response: Callable) -> list[bytes
                 plan=data.get("plan"),
                 extend_days=int(data["extend_days"]) if data.get("extend_days") else None,
                 new_password=data.get("new_password"),
+                shop_name=data.get("shop_name"),
+                owner_name=data.get("owner_name"),
+                phone=data.get("phone"),
             )
             return _json_response(start_response, {"ok": True, "shop": shop})
         except Exception as exc:

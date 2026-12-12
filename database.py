@@ -257,8 +257,11 @@ def update_shop_user(
     plan: str | None = None,
     extend_days: int | None = None,
     new_password: str | None = None,
+    shop_name: str | None = None,
+    owner_name: str | None = None,
+    phone: str | None = None,
 ) -> dict[str, Any]:
-    """Update a shop account's status, plan, expiry, or password."""
+    """Update a shop account's details, status, plan, expiry, or password."""
     with _connect() as conn:
         row = conn.execute(
             "SELECT * FROM users WHERE id = ? AND role = 'shop'", (shop_id,)
@@ -269,6 +272,15 @@ def update_shop_user(
         updates: list[str] = []
         params: list[Any] = []
 
+        if shop_name is not None and shop_name.strip():
+            updates.append("shop_name = ?")
+            params.append(shop_name.strip())
+        if owner_name is not None:
+            updates.append("owner_name = ?")
+            params.append(owner_name.strip())
+        if phone is not None:
+            updates.append("phone = ?")
+            params.append(phone.strip())
         if status in ("active", "suspended"):
             updates.append("status = ?")
             params.append(status)

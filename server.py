@@ -31,6 +31,7 @@ from database import (
 from diagnostics import (
     capture_screenshot,
     get_environment_status,
+    get_frp_debug_logs,
     list_connected_devices,
     perform_device_action,
     run_diagnostics,
@@ -170,6 +171,12 @@ class DiagnosticsHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(bat_content)))
             self.end_headers()
             self.wfile.write(bat_content)
+            return
+
+        if path == "/api/frp-debug":
+            if not self._require_auth():
+                return
+            self._send_json({"ok": True, "logs": get_frp_debug_logs()})
             return
 
         if path == "/api/status":
@@ -360,7 +367,9 @@ class DiagnosticsHandler(BaseHTTPRequestHandler):
                 self._send_json({"ok": False, "error": "serial and action are required"}, HTTPStatus.BAD_REQUEST)
                 return
             try:
-                msg = perform_device_action(serial=serial, mode=mode, action=action)
+                msg = perform_device_action(
+                    serial=serial, mode=mode, action=action, old_pin=str(data.get("old_pin", ""))
+                )
                 self._send_json({"ok": True, "message": msg})
             except Exception as exc:
                 self._send_json({"ok": False, "error": str(exc)}, HTTPStatus.BAD_REQUEST)

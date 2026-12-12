@@ -16,6 +16,7 @@ from diagnostics import (
     capture_screenshot,
     get_environment_status,
     get_flash_job,
+    get_frp_debug_logs,
     list_connected_devices,
     perform_device_action,
     run_diagnostics,
@@ -92,6 +93,10 @@ class UsbBridgeHandler(BaseHTTPRequestHandler):
             self._send_json({"ok": True, "job": job})
             return
 
+        if parsed.path == "/frp-debug":
+            self._send_json({"ok": True, "logs": get_frp_debug_logs()})
+            return
+
         if parsed.path == "/pick-firmware":
             try:
                 selected = _pick_firmware_dialog()
@@ -131,7 +136,9 @@ class UsbBridgeHandler(BaseHTTPRequestHandler):
                 self._send_json({"ok": False, "error": "serial and action required"}, HTTPStatus.BAD_REQUEST)
                 return
             try:
-                msg = perform_device_action(serial=serial, mode=mode, action=action)
+                msg = perform_device_action(
+                    serial=serial, mode=mode, action=action, old_pin=str(data.get("old_pin", ""))
+                )
                 self._send_json({"ok": True, "message": msg})
             except Exception as exc:
                 self._send_json({"ok": False, "error": str(exc)}, HTTPStatus.BAD_REQUEST)

@@ -375,7 +375,9 @@ def application(environ: dict[str, Any], start_response: Callable) -> list[bytes
             if not serial or not action:
                 return _json_response(start_response, {"ok": False, "error": "serial and action are required"}, 400)
             try:
-                msg = perform_device_action(serial=serial, mode=mode, action=action)
+                msg = perform_device_action(
+                    serial=serial, mode=mode, action=action, old_pin=str(data.get("old_pin", ""))
+                )
                 return _json_response(start_response, {"ok": True, "message": msg})
             except Exception as exc:
                 return _json_response(start_response, {"ok": False, "error": str(exc)}, 400)

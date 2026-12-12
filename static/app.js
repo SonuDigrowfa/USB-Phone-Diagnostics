@@ -131,10 +131,14 @@ async function checkEnvironment() {
       if (bData.ok && bData.bridge) {
         state.bridgeUrl = BRIDGE_BASE;
         const env = bData.environment || {};
-        adbStatusEl.innerHTML = `<span class="dot"></span>${env.adb_available ? "Local USB Bridge Ready" : "Bridge: ADB Not Found"}`;
-        adbStatusEl.className = env.adb_available ? "pill pill-ok" : "pill pill-warn";
-        fastbootStatusEl.innerHTML = `<span class="dot"></span>${env.fastboot_available ? "Fastboot Ready" : "Fastboot N/A"}`;
-        fastbootStatusEl.className = env.fastboot_available ? "pill pill-ok" : "pill pill-muted";
+        const adbOk = env.adb_working !== undefined ? env.adb_working : env.adb_available;
+        const fbOk = env.fastboot_working !== undefined ? env.fastboot_working : env.fastboot_available;
+        adbStatusEl.innerHTML = `<span class="dot"></span>${adbOk ? "ADB Ready" : "ADB Not Working"}`;
+        adbStatusEl.className = adbOk ? "pill pill-ok" : "pill pill-warn";
+        adbStatusEl.title = env.adb_version || env.adb_path || "";
+        fastbootStatusEl.innerHTML = `<span class="dot"></span>${fbOk ? "Fastboot Ready" : "Fastboot N/A"}`;
+        fastbootStatusEl.className = fbOk ? "pill pill-ok" : "pill pill-muted";
+        fastbootStatusEl.title = env.fastboot_version || env.fastboot_path || "";
         if (iosStatusEl) {
           iosStatusEl.innerHTML = `<span class="dot"></span>${env.ios_available ? "iOS Ready" : "iOS N/A"}`;
           iosStatusEl.className = env.ios_available ? "pill pill-ok" : "pill pill-muted";
@@ -148,16 +152,20 @@ async function checkEnvironment() {
     const res = await fetch("/api/status");
     const data = await res.json();
     const env = data.environment || {};
+    const adbOk = env.adb_working !== undefined ? env.adb_working : env.adb_available;
+    const fbOk = env.fastboot_working !== undefined ? env.fastboot_working : env.fastboot_available;
 
-    if (!env.adb_available) {
+    if (!adbOk) {
       connectorBannerEl.classList.remove("hidden");
     }
 
-    adbStatusEl.innerHTML = `<span class="dot"></span>${env.adb_available ? "ADB Ready" : "ADB Not Found"}`;
-    adbStatusEl.className = env.adb_available ? "pill pill-ok" : "pill pill-warn";
+    adbStatusEl.innerHTML = `<span class="dot"></span>${adbOk ? "ADB Ready" : "ADB Not Working"}`;
+    adbStatusEl.className = adbOk ? "pill pill-ok" : "pill pill-warn";
+    adbStatusEl.title = env.adb_version || env.adb_path || "";
 
-    fastbootStatusEl.innerHTML = `<span class="dot"></span>${env.fastboot_available ? "Fastboot Ready" : "Fastboot N/A"}`;
-    fastbootStatusEl.className = env.fastboot_available ? "pill pill-ok" : "pill pill-muted";
+    fastbootStatusEl.innerHTML = `<span class="dot"></span>${fbOk ? "Fastboot Ready" : "Fastboot N/A"}`;
+    fastbootStatusEl.className = fbOk ? "pill pill-ok" : "pill pill-muted";
+    fastbootStatusEl.title = env.fastboot_version || env.fastboot_path || "";
     if (iosStatusEl) {
       iosStatusEl.innerHTML = `<span class="dot"></span>${env.ios_available ? "iOS Ready" : "iOS N/A"}`;
       iosStatusEl.className = env.ios_available ? "pill pill-ok" : "pill pill-muted";
@@ -471,9 +479,20 @@ document.querySelectorAll(".action-btn").forEach((btn) => {
   btn.addEventListener("click", async () => {
     if (!state.selectedDevice) return;
     const action = btn.dataset.action;
-    const destructive = action.startsWith("reboot_") || action === "frp_factory_reset";
+    const destructive = action.startsWith("reboot_") || action === "frp_factory_reset" || action === "frp_remove_lock";
     if (destructive && !confirm(`Confirm ${action.replace(/_/g, " ")} on ${state.selectedDevice.model}?`)) {
       return;
+    }
+    // FRP Remove Lock: ask for the current screen-lock PIN (optional — leave
+    // empty when the PIN is unknown; a no-password fallback method is used).
+    let oldPin = "";
+    if (action === "frp_remove_lock") {
+      const entered = prompt(
+        "Current screen-lock PIN? (Leave EMPTY if unknown — lock will be removed without it)",
+        ""
+      );
+      if (entered === null) return; // user cancelled
+      oldPin = entered.trim();
     }
     try {
       const res = await fetch(usbEndpoint("/action"), {
@@ -483,6 +502,7 @@ document.querySelectorAll(".action-btn").forEach((btn) => {
           serial: state.selectedDevice.serial,
           mode: state.selectedDevice.mode,
           action,
+          old_pin: oldPin,
         }),
       });
       const data = await res.json();

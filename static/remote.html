@@ -127,7 +127,7 @@
         const r = await fetch(`${BRIDGE_BASE}/status`, { signal: ctrl.signal });
         if (r.ok) {
           const d = await r.json();
-          if (d.ok && d.environment && d.environment.adb_available) {
+          if (d.ok && d.environment && (d.environment.adb_working !== undefined ? d.environment.adb_working : d.environment.adb_available)) {
             activeBase = BRIDGE_BASE;
             bridgePill.innerHTML = '<span class="dot"></span>USB Connector Ready';
             bridgePill.className = "pill pill-ok";

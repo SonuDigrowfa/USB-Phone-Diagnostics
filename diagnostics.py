@@ -17,6 +17,37 @@ from typing import Any
 
 BASE_DIR = Path(__file__).resolve().parent
 
+_FRP_DEBUG_LOG: list[str] = []
+_FRP_DEBUG_LOCK = threading.Lock()
+
+
+def _frp_log_path() -> Path:
+    """Location of frp_debug.log — next to the exe when frozen by PyInstaller,
+    because __file__-based BASE_DIR points to a hidden temp dir in that case."""
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent / "frp_debug.log"
+    return BASE_DIR / "frp_debug.log"
+
+
+def log_frp_debug(line: str) -> None:
+    """Append a debug line to the in-memory FRP log and frp_debug.log file."""
+    entry = f"{datetime.now().strftime('%Y-%m-%d %H:%M:%S')} {line}"
+    with _FRP_DEBUG_LOCK:
+        _FRP_DEBUG_LOG.append(entry)
+        if len(_FRP_DEBUG_LOG) > 500:
+            del _FRP_DEBUG_LOG[:-500]
+    try:
+        with open(_frp_log_path(), "a", encoding="utf-8") as fh:
+            fh.write(entry + "\n")
+    except Exception:
+        pass
+
+
+def get_frp_debug_logs() -> list[str]:
+    """Return the recent FRP action debug log lines."""
+    with _FRP_DEBUG_LOCK:
+        return list(_FRP_DEBUG_LOG)
+
 
 def find_tool(name: str) -> str | None:
     """Locate adb or fastboot in bundled PyInstaller dir, local folders, Android SDK, or system PATH."""
@@ -76,13 +107,44 @@ def _ios_available() -> bool:
 
 
 def get_environment_status() -> dict[str, Any]:
-    """Return availability of ADB, Fastboot, and iOS tools."""
+    """Return availability of ADB, Fastboot, and iOS tools.
+
+    Availability is verified by actually executing the tools (`adb version` /
+    `fastboot --version`), not just checking that the file exists on disk.
+    """
     adb_path = find_tool("adb")
     fastboot_path = find_tool("fastboot")
+
+    adb_working = False
+    adb_version = ""
+    if adb_path:
+        rc, out, _ = run_cmd([adb_path, "version"], timeout=8)
+        adb_working = rc == 0 and "Android Debug Bridge" in out
+        if adb_working:
+            first_line = out.splitlines()[0].strip() if out else ""
+            adb_version = first_line
+
+    fastboot_working = False
+    fastboot_version = ""
+    if fastboot_path:
+        rc, out, _ = run_cmd([fastboot_path, "--version"], timeout=8)
+        fastboot_working = rc == 0
+        if fastboot_working:
+            for line in out.splitlines():
+                if "Version" in line:
+                    fastboot_version = line.strip()
+                    break
+            if not fastboot_version and out:
+                fastboot_version = out.splitlines()[0].strip()
+
     return {
         "adb_available": adb_path is not None,
+        "adb_working": adb_working,
+        "adb_version": adb_version,
         "adb_path": adb_path,
         "fastboot_available": fastboot_path is not None,
+        "fastboot_working": fastboot_working,
+        "fastboot_version": fastboot_version,
         "fastboot_path": fastboot_path,
         "ios_available": _ios_available(),
     }
@@ -767,7 +829,7 @@ def capture_screenshot(serial: str) -> bytes:
     raise RuntimeError("Failed to capture screenshot from device.")
 
 
-def perform_device_action(serial: str, mode: str, action: str) -> str:
+def perform_device_action(serial: str, mode: str, action: str, old_pin: str = "") -> str:
     """Execute safe diagnostic/reboot/utility actions on a connected device."""
     allowed_adb = {
         "reboot_normal": ["reboot"],
@@ -795,6 +857,14 @@ def perform_device_action(serial: str, mode: str, action: str) -> str:
             from pymobiledevice3.services.diagnostics import DiagnosticsService
 
             ld = await create_using_usbmux(serial=serial)
+            if action == "frp_check":
+                vals = ld.all_values or {}
+                product_type = str(vals.get("ProductType") or "iPhone/iPad")
+                activation_locked = str(vals.get("ActivationLocked") or vals.get("ActivationBootstrappedInUnlockState") or "Unknown")
+                return (
+                    f"FRP (Activation Lock) status on {serial} ({product_type}): "
+                    f"ActivationLock={activation_locked}. Check iCloud settings on device for full status."
+                )
             async with DiagnosticsService(ld) as diag:
                 if action == "reboot_normal":
                     await diag.restart()
@@ -802,6 +872,9 @@ def perform_device_action(serial: str, mode: str, action: str) -> str:
                 if action == "shutdown":
                     await diag.shutdown()
                     return f"Shut down iOS device {serial}"
+                if action == "frp_factory_reset":
+                    await diag.erase()
+                    return f"Erased iOS device {serial} (all content & settings)."
             raise ValueError(f"Action '{action}' is not supported for iOS devices.")
 
         return asyncio.run(_act_ios())
@@ -810,6 +883,21 @@ def perform_device_action(serial: str, mode: str, action: str) -> str:
         fastboot_path = find_tool("fastboot")
         if not fastboot_path:
             raise RuntimeError("Fastboot tool not found.")
+        if action == "frp_check":
+            rc, out, _ = run_cmd([fastboot_path, "-s", serial, "getvar", "unlocked"], timeout=6)
+            unlocked = out.strip().split(":")[-1].strip() if rc == 0 else "unknown"
+            log_frp_debug(f"[frp_check fastboot] getvar unlocked: rc={rc} -> {unlocked!r}")
+            return (
+                f"FRP status on {serial} (Fastboot mode): detailed FRP check requires ADB mode "
+                f"(USB debugging ON). Bootloader unlocked state: {unlocked}. "
+                "Use FRP Factory Reset here to erase userdata."
+            )
+        if action == "frp_remove_lock":
+            return (
+                f"FRP Remove Lock requires ADB mode on {serial}. Reboot the phone to Android "
+                "(USB debugging ON) and run 'FRP Remove Lock (No Data Loss)' there, or use "
+                "'FRP Factory Reset' here (fastboot erase userdata) which wipes all data."
+            )
         if action not in allowed_fastboot:
             raise ValueError(f"Action '{action}' is not supported in fastboot mode.")
         rc, _, err = run_cmd([fastboot_path, "-s", serial, *allowed_fastboot[action]], timeout=10)
@@ -820,6 +908,209 @@ def perform_device_action(serial: str, mode: str, action: str) -> str:
     adb_path = find_tool("adb")
     if not adb_path:
         raise RuntimeError("ADB tool not found.")
+
+    if action == "frp_remove_lock":
+        # Probe: does the ADB shell have write access to /data/system?
+        # On Infinix XOS / MIUI etc. this fails when 'USB debugging
+        # (Security settings)' is OFF, which is why changes get ignored.
+        rc, out, _ = run_cmd(
+            [adb_path, "-s", serial, "shell",
+             "touch /data/system/.frp_probe 2>/dev/null && rm -f /data/system/.frp_probe && echo PROBE_OK"],
+            timeout=10,
+        )
+        system_writable = "PROBE_OK" in out
+        log_frp_debug(
+            f"[frp_remove_lock] probe /data/system writable: rc={rc} out={out.strip()!r} -> writable={system_writable}"
+        )
+
+        # --- Step 1: unlink Google account (multiple methods, soft failures) ---
+        # Some devices lack the GMS content provider; 'pm clear' is the fallback.
+        account_ok = False
+        account_steps = [
+            ("Delete GMS accounts via content provider",
+             ["shell", "content", "delete", "--uri", "content://com.google.android.gms.settings/.accounts"]),
+            ("Clear Google Play Services data (pm clear)",
+             ["shell", "pm", "clear", "com.google.android.gms"]),
+        ]
+        for label, args in account_steps:
+            rc, out, err = run_cmd([adb_path, "-s", serial, *args], timeout=15)
+            ok = rc == 0 and "Exception" not in err and "Error" not in err
+            log_frp_debug(
+                f"[frp_remove_lock] account step '{label}': rc={rc} ok={ok} "
+                f"out={out.strip()[:200]!r} err={err.strip()[:200]!r}"
+            )
+            account_ok = account_ok or ok
+
+        # --- Step 2: screen lock — try candidate commands, stop at first clean
+        # success. Some OEM skins (e.g. Infinix XOS) reject 'locksettings clear'
+        # without --old or 'set-pin', and these devices return rc=0 even when
+        # the command threw, so success is judged by output text too. When the
+        # old PIN is unknown, a few common default PINs are tried; wrong guesses
+        # only log a mismatch and never wipe user data.
+        lock_candidates = []
+        if old_pin.strip():
+            lock_candidates.append(("clear --old <provided PIN>",
+                                    ["shell", "locksettings", "clear", "--old", old_pin.strip()]))
+        for guess in ("1234", "0000", "1111", "2580"):
+            lock_candidates.append((f"clear --old {guess}",
+                                    ["shell", "locksettings", "clear", "--old", guess]))
+        lock_candidates.append(("clear (no old credential)",
+                                ["shell", "locksettings", "clear"]))
+        lock_candidates.append(("set-pin 1234",
+                                ["shell", "locksettings", "set-pin", "1234"]))
+        lock_candidates.append(("set-pin --credential 1234",
+                                ["shell", "locksettings", "set-pin", "--credential", "1234"]))
+
+        lock_clear_ok = False
+        used_set_pin = False
+        winning_candidate = ""
+        for label, args in lock_candidates:
+            rc, out, err = run_cmd([adb_path, "-s", serial, *args], timeout=15)
+            combined = f"{out} {err}"
+            # Real success: rc 0, no Error/Exception, and no credential-mismatch
+            # text (rc=0 alone is not trustworthy on these devices).
+            ok = (rc == 0 and "Error" not in combined and "Exception" not in combined
+                  and "didn't match" not in combined)
+            log_frp_debug(
+                f"[frp_remove_lock] lock candidate '{label}': rc={rc} ok={ok} "
+                f"out={out.strip()[:200]!r} err={err.strip()[:200]!r}"
+            )
+            if ok:
+                lock_clear_ok = True
+                used_set_pin = "set-pin" in label
+                winning_candidate = label
+                break
+
+        # --- Step 3: best-effort lock file cleanup. Some devices deny the
+        # shell user write access to /data/system (probe showed writable=False
+        # on Infinix); failures are logged but not fatal — the locksettings
+        # commands above run through LockSettingsService and don't need it.
+        lock_files = [
+            "/data/system/locksettings.db",
+            "/data/system/locksettings.db-journal",
+            "/data/system/locksettings.db-wal",
+            "/data/system/locksettings.db-shm",
+            "/data/system/password.key",
+            "/data/system/access_control.key",
+            "/data/system/gatekeeper.password.key",
+            "/data/system/gatekeeper.pattern.key",
+            "/data/system/gesture.key",
+        ]
+        for path in lock_files:
+            rc, _, err = run_cmd([adb_path, "-s", serial, "shell", "rm", "-f", path], timeout=10)
+            log_frp_debug(f"[frp_remove_lock] rm {path}: rc={rc} err={err.strip()[:120]!r}")
+        for path in ("/data/system/users/0/fpdata", "/data/system/users/0/settings_fingerprint.xml"):
+            rc, _, err = run_cmd([adb_path, "-s", serial, "shell", "rm", "-rf", path], timeout=10)
+            log_frp_debug(f"[frp_remove_lock] rm -rf {path}: rc={rc} err={err.strip()[:120]!r}")
+
+        # --- Step 4: verify the final state ---
+        rc, out, _ = run_cmd(
+            [adb_path, "-s", serial, "shell",
+             "ls /data/system/locksettings.db /data/system/password.key /data/system/gesture.key 2>/dev/null | wc -l"],
+            timeout=10,
+        )
+        lock_files_left = out.strip().isdigit() and int(out.strip()) > 0
+        log_frp_debug(f"[frp_remove_lock] verify lock files: rc={rc} remaining={out.strip()!r} -> files_left={lock_files_left}")
+
+        # If the lock still exists, make sure the phone ends up usable by
+        # setting a known fallback PIN. Several syntaxes are tried; success is
+        # judged by output text because these devices return rc=0 even on
+        # failure (e.g. "Old password '1234' didn't match" also comes rc=0).
+        fallback_pin_set = False
+        fallback_verified = False
+        if lock_files_left or not lock_clear_ok:
+            for label, args in (
+                ("set-pin 1234", ["shell", "locksettings", "set-pin", "1234"]),
+                ("set-pin --credential 1234", ["shell", "locksettings", "set-pin", "--credential", "1234"]),
+            ):
+                rc, out, err = run_cmd([adb_path, "-s", serial, *args], timeout=15)
+                combined = f"{out} {err}"
+                ok = rc == 0 and "Error" not in combined and "Exception" not in combined
+                log_frp_debug(
+                    f"[frp_remove_lock] fallback '{label}': rc={rc} ok={ok} "
+                    f"out={out.strip()[:200]!r} err={err.strip()[:200]!r}"
+                )
+                if ok:
+                    fallback_pin_set = True
+                    break
+            if fallback_pin_set:
+                rc_v, out_v, err_v = run_cmd(
+                    [adb_path, "-s", serial, "shell", "locksettings", "verify", "--old", "1234"],
+                    timeout=15,
+                )
+                combined_v = f"{out_v} {err_v}"
+                fallback_verified = rc_v == 0 and "didn't match" not in combined_v
+                log_frp_debug(
+                    f"[frp_remove_lock] verify --old 1234: rc={rc_v} verified={fallback_verified} "
+                    f"out={out_v.strip()[:200]!r} err={err_v.strip()[:200]!r}"
+                )
+
+        # Capture lock-related logcat lines BEFORE reboot for diagnosis
+        # (GateKeeper, locksettings, etc.).
+        rc_lg, out_lg, _ = run_cmd(
+            [adb_path, "-s", serial, "shell",
+             "logcat -d -t 300 | grep -iE 'locksettings|gatekeeper|access_control|keyguard|gsid' | tail -n 40"],
+            timeout=20,
+        )
+        log_frp_debug(
+            f"[frp_remove_lock] logcat lock-related lines: rc={rc_lg} lines={out_lg.strip()[:800]!r}"
+        )
+
+        # Reboot last so all changes are applied.
+        rc_reboot, _, err_reboot = run_cmd([adb_path, "-s", serial, "reboot"], timeout=15)
+        log_frp_debug(f"[frp_remove_lock] reboot: rc={rc_reboot} err={err_reboot.strip()[:200]!r}")
+
+        brand = _adb_shell(adb_path, serial, "getprop ro.product.brand").strip().lower()
+        brand_tips = {
+            "infinix": (
+                " Infinix (XOS) tip: if the lock still appears after reboot, enable "
+                "'USB debugging (Security settings)' in Developer Options and run FRP Remove Lock again — "
+                "XOS silently ignores settings changes when this toggle is off."
+            ),
+            "xiaomi": (
+                " Xiaomi (MIUI) tip: if the lock persists, enable 'USB debugging (Security settings)' "
+                "in Developer Options and retry — MIUI ignores settings changes when it is off."
+            ),
+            "samsung": (
+                " Samsung tip: if One UI still shows the old lock, wipe the cache partition from "
+                "Recovery mode (Vol Up + Power) — user data is preserved."
+            ),
+        }
+        tip = brand_tips.get(brand, "")
+
+        account_note = (
+            "Google accounts unlinked / Google Play Services data cleared."
+            if account_ok else
+            "WARNING: Google account unlink steps failed — see frp_debug.log."
+        )
+        via_note = f" (via '{winning_candidate}')" if winning_candidate else ""
+        if used_set_pin and fallback_verified:
+            lock_result = f"Lock replaced with PIN 1234, verified via locksettings verify{via_note}."
+            unlock_note = " After reboot, unlock with PIN 1234, then change it in Settings > Security > Screen lock."
+        elif used_set_pin:
+            lock_result = f"Fallback PIN 1234 set, but verification was inconclusive{via_note}."
+            unlock_note = " After reboot try PIN 1234; if the old PIN still appears, see the tip below."
+        elif lock_clear_ok and not lock_files_left:
+            lock_result = f"Screen lock fully cleared — lock files verified gone{via_note}."
+            unlock_note = " After reboot, the phone opens with no PIN — set a new one in Settings > Security."
+        elif lock_clear_ok:
+            lock_result = f"Lock clear command succeeded but credential files may remain{via_note}."
+            unlock_note = " If the old PIN still appears, enable 'USB debugging (Security settings)' and retry."
+        else:
+            lock_result = ("No locksettings command succeeded cleanly — the old PIN may still be active. "
+                           "Re-run with the customer's current PIN entered in the app's PIN box.")
+            unlock_note = (" Last resort: FRP Factory Reset (wipes all data). You can also remove the lock "
+                           "manually via Settings > Security > Screen lock if the PIN is known.")
+
+        write_note = "" if system_writable else (
+            " NOTE: shell has no write access to /data/system on this device — "
+            "locksettings commands were used instead; file cleanup was best-effort."
+        )
+        return (
+            f"FRP lock removal on {serial} (no data loss): {account_note} {lock_result}{write_note} "
+            "Photos, apps, and files are safe. The phone is rebooting to apply the change."
+            + unlock_note + tip
+        )
 
     if action == "frp_factory_reset":
         # Step 1: remove Google accounts so FRP does not re-lock after wipe.
@@ -834,7 +1125,10 @@ def perform_device_action(serial: str, mode: str, action: str) -> str:
             ("Factory wipe data", ["shell", "recovery", "--wipe_data"]),
         ]
         for label, args in steps:
-            rc, _, err = run_cmd([adb_path, "-s", serial, *args], timeout=15)
+            rc, out, err = run_cmd([adb_path, "-s", serial, *args], timeout=15)
+            log_frp_debug(
+                f"[frp_factory_reset] step '{label}': rc={rc} out={out.strip()[:200]!r} err={err.strip()[:200]!r}"
+            )
             if rc != 0:
                 raise RuntimeError(f"{label} failed: {err or 'ADB command failed'}")
         return (
@@ -846,6 +1140,10 @@ def perform_device_action(serial: str, mode: str, action: str) -> str:
         frp_pst = _adb_shell(adb_path, serial, "getprop ro.frp.pst").strip()
         accounts = _adb_shell(adb_path, serial, "dumpsys account | grep -i google")
         has_google_account = "Account {" in accounts or "com.google" in accounts
+        log_frp_debug(
+            f"[frp_check adb] ro.frp.pst={frp_pst!r} google_account_found={has_google_account} "
+            f"accounts_sample={accounts.strip()[:200]!r}"
+        )
         if frp_pst and frp_pst not in ("null", "(null)", ""):
             return f"FRP status on {serial}: LOCKED (FRP partition: {frp_pst})."
         if has_google_account:

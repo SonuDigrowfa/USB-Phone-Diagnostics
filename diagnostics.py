@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
 import re
 import shutil
@@ -65,8 +66,17 @@ def run_cmd(cmd: list[str], timeout: int = 10) -> tuple[int, str, str]:
         return -1, "", str(exc)
 
 
+def _ios_available() -> bool:
+    """Return True if pymobiledevice3 is available for iOS diagnostics."""
+    try:
+        import pymobiledevice3  # noqa: F401
+        return True
+    except Exception:
+        return False
+
+
 def get_environment_status() -> dict[str, Any]:
-    """Return availability of ADB and Fastboot tools."""
+    """Return availability of ADB, Fastboot, and iOS tools."""
     adb_path = find_tool("adb")
     fastboot_path = find_tool("fastboot")
     return {
@@ -74,6 +84,7 @@ def get_environment_status() -> dict[str, Any]:
         "adb_path": adb_path,
         "fastboot_available": fastboot_path is not None,
         "fastboot_path": fastboot_path,
+        "ios_available": _ios_available(),
     }
 
 
@@ -118,6 +129,43 @@ def list_connected_devices() -> list[dict[str, str]]:
                         "model": "Fastboot Device",
                         "codename": "",
                     })
+
+    if _ios_available():
+        try:
+            async def _list_ios() -> list[dict[str, str]]:
+                from pymobiledevice3.lockdown import create_using_usbmux
+                from pymobiledevice3.usbmux import list_devices
+
+                found: list[dict[str, str]] = []
+                for dev in await list_devices():
+                    if getattr(dev, "connection_type", "USB") != "USB":
+                        continue
+                    udid = getattr(dev, "serial", "")
+                    if not udid:
+                        continue
+                    model = "iPhone / iPad"
+                    codename = ""
+                    state = "device"
+                    try:
+                        ld = await create_using_usbmux(serial=udid)
+                        vals = ld.all_values or {}
+                        model = str(vals.get("ProductType") or vals.get("DeviceName") or "iPhone / iPad")
+                        codename = str(vals.get("HardwareModel") or "")
+                    except Exception:
+                        state = "unpaired (Tap Trust)"
+                    found.append({
+                        "serial": udid,
+                        "mode": "ios",
+                        "state": state,
+                        "model": model,
+                        "codename": codename,
+                    })
+                return found
+
+            devices.extend(asyncio.run(_list_ios()))
+        except Exception:
+            pass
+
     return devices
 
 
@@ -440,9 +488,124 @@ def _build_hardware_health(report: dict[str, Any]) -> list[dict[str, str]]:
     return items
 
 
+async def _run_ios_diagnostics_async(serial: str, timestamp: str) -> dict[str, Any]:
+    """Collect hardware, battery, and storage diagnostics from a USB-connected iOS device."""
+    from pymobiledevice3.lockdown import create_using_usbmux
+    from pymobiledevice3.services.diagnostics import DiagnosticsService
+
+    ld = await create_using_usbmux(serial=serial)
+    vals = ld.all_values or {}
+
+    product_type = str(vals.get("ProductType") or "iPhone")
+    ios_ver = str(vals.get("ProductVersion") or "Unknown")
+    build_ver = str(vals.get("BuildVersion") or "Unknown")
+    hw_model = str(vals.get("HardwareModel") or "Unknown")
+    cpu_arch = str(vals.get("CPUArchitecture") or "arm64")
+    sim_status = str(vals.get("SIMStatus") or "Unknown")
+    wifi_mac = str(vals.get("WiFiAddress") or "")
+    bt_mac = str(vals.get("BluetoothAddress") or "")
+
+    disk: dict[str, Any] = {}
+    try:
+        disk = (await ld.get_value(domain="com.apple.disk_usage")) or {}
+    except Exception:
+        disk = {}
+    total_bytes = int(disk.get("TotalDataCapacity") or 0)
+    avail_bytes = int(disk.get("TotalDataAvailable") or 0)
+    total_gb = round(total_bytes / (1024 ** 3), 2) if total_bytes else None
+    free_gb = round(avail_bytes / (1024 ** 3), 2) if avail_bytes else None
+    used_gb = round((total_bytes - avail_bytes) / (1024 ** 3), 2) if total_bytes else None
+    used_pct = round(((total_bytes - avail_bytes) / total_bytes) * 100.0, 1) if total_bytes else None
+
+    bat_raw: dict[str, Any] = {}
+    try:
+        async with DiagnosticsService(ld) as diag:
+            bat_raw = (await diag.get_battery()) or {}
+    except Exception:
+        bat_raw = {}
+
+    level = bat_raw.get("CurrentCapacity")
+    cycles = bat_raw.get("CycleCount")
+    design_cap = bat_raw.get("DesignCapacity")
+    nominal_cap = bat_raw.get("NominalChargeCapacity") or bat_raw.get("AppleRawMaxCapacity")
+    raw_temp = bat_raw.get("Temperature")
+    temp_c = round(raw_temp / 100.0, 1) if isinstance(raw_temp, (int, float)) and raw_temp > 100 else raw_temp
+    is_charging = bool(bat_raw.get("IsCharging", False))
+
+    health_str = "Good"
+    if isinstance(design_cap, (int, float)) and isinstance(nominal_cap, (int, float)) and design_cap > 0:
+        cap_pct = round((nominal_cap / design_cap) * 100.0, 1)
+        if cap_pct < 80:
+            health_str = f"Service ({cap_pct}%)"
+        else:
+            health_str = f"Good ({cap_pct}%)"
+
+    report = {
+        "timestamp": timestamp,
+        "device": {
+            "serial": serial,
+            "mode": "ios",
+            "brand": "Apple",
+            "model": product_type,
+            "android_version": f"iOS {ios_ver}",
+            "security_patch": "Apple iOS",
+            "build_id": build_ver,
+            "bootloader": "Locked (Apple)",
+        },
+        "battery": {
+            "level": level,
+            "health": health_str,
+            "temperature_c": temp_c,
+            "voltage_mv": bat_raw.get("Voltage"),
+            "status": "Charging" if is_charging else "Discharging",
+            "plugged": "USB" if bat_raw.get("ExternalConnected") else "None",
+            "cycle_count": cycles,
+        },
+        "storage": {
+            "total_gb": total_gb,
+            "used_gb": used_gb,
+            "free_gb": free_gb,
+            "used_percent": used_pct,
+        },
+        "memory": {
+            "total_mb": None,
+            "used_mb": None,
+            "free_mb": None,
+            "used_percent": None,
+        },
+        "network": {
+            "wifi_enabled": bool(wifi_mac),
+            "bluetooth_enabled": bool(bt_mac),
+            "sim_state": "READY" if "Ready" in sim_status else sim_status,
+        },
+        "hardware": {
+            "soc": hw_model,
+            "cpu_abi": cpu_arch,
+            "cpu_cores": "Apple Silicon",
+            "resolution": "N/A",
+            "density_dpi": "N/A",
+            "uptime_hours": None,
+            "third_party_apps": None,
+            "sensors": ["iOS CoreMotion / Proximity / ALS"],
+        },
+        "top_processes": [],
+        "logs": {"fatal_count": 0, "anr_count": 0, "recent_errors": []},
+    }
+    score, issues = _analyze_faults(report)
+    report["health_score"] = score
+    report["issues"] = issues
+    report["hardware_health"] = _build_hardware_health(report)
+    return report
+
+
 def run_diagnostics(serial: str, mode: str = "adb") -> dict[str, Any]:
     """Run full diagnostics on a connected USB device."""
     timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+    if mode == "ios":
+        if not _ios_available():
+            raise RuntimeError("iOS diagnostics library (pymobiledevice3) is not available.")
+        return asyncio.run(_run_ios_diagnostics_async(serial, timestamp))
 
     if mode == "fastboot":
         fastboot_path = find_tool("fastboot")
@@ -576,18 +739,32 @@ def run_diagnostics(serial: str, mode: str = "adb") -> dict[str, Any]:
 
 
 def capture_screenshot(serial: str) -> bytes:
-    """Capture a live PNG screenshot from an ADB device."""
+    """Capture a live PNG screenshot from an ADB or iOS device."""
     adb_path = find_tool("adb")
-    if not adb_path:
-        raise RuntimeError("ADB tool not found.")
-    proc = subprocess.run(
-        [adb_path, "-s", serial, "exec-out", "screencap", "-p"],
-        capture_output=True,
-        timeout=12,
-    )
-    if proc.returncode != 0 or not proc.stdout:
-        raise RuntimeError("Failed to capture screenshot from device.")
-    return proc.stdout
+    if adb_path:
+        proc = subprocess.run(
+            [adb_path, "-s", serial, "exec-out", "screencap", "-p"],
+            capture_output=True,
+            timeout=12,
+        )
+        if proc.returncode == 0 and proc.stdout:
+            return proc.stdout
+
+    if _ios_available():
+        try:
+            async def _shot_ios() -> bytes:
+                from pymobiledevice3.lockdown import create_using_usbmux
+                from pymobiledevice3.services.screenshot import ScreenshotService
+
+                ld = await create_using_usbmux(serial=serial)
+                async with ScreenshotService(ld) as shot:
+                    return await shot.take_screenshot()
+
+            return asyncio.run(_shot_ios())
+        except Exception as exc:
+            raise RuntimeError(f"Failed to capture iOS screenshot: {exc}") from exc
+
+    raise RuntimeError("Failed to capture screenshot from device.")
 
 
 def perform_device_action(serial: str, mode: str, action: str) -> str:
@@ -606,6 +783,26 @@ def perform_device_action(serial: str, mode: str, action: str) -> str:
         "reboot_normal": ["reboot"],
         "reboot_bootloader": ["reboot-bootloader"],
     }
+
+    if mode == "ios":
+        if not _ios_available():
+            raise RuntimeError("iOS diagnostics library is not available.")
+
+        async def _act_ios() -> str:
+            from pymobiledevice3.lockdown import create_using_usbmux
+            from pymobiledevice3.services.diagnostics import DiagnosticsService
+
+            ld = await create_using_usbmux(serial=serial)
+            async with DiagnosticsService(ld) as diag:
+                if action == "reboot_normal":
+                    await diag.restart()
+                    return f"Restarted iOS device {serial}"
+                if action == "shutdown":
+                    await diag.shutdown()
+                    return f"Shut down iOS device {serial}"
+            raise ValueError(f"Action '{action}' is not supported for iOS devices.")
+
+        return asyncio.run(_act_ios())
 
     if mode == "fastboot":
         fastboot_path = find_tool("fastboot")

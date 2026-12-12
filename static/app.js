@@ -27,6 +27,7 @@ const PHYSICAL_TESTS = [
 
 const adbStatusEl = document.getElementById("adb-status");
 const fastbootStatusEl = document.getElementById("fastboot-status");
+const iosStatusEl = document.getElementById("ios-status");
 const shopBadgeEl = document.getElementById("shop-badge");
 const adminLinkEl = document.getElementById("admin-link");
 const logoutBtn = document.getElementById("logout-btn");
@@ -134,6 +135,10 @@ async function checkEnvironment() {
         adbStatusEl.className = env.adb_available ? "pill pill-ok" : "pill pill-warn";
         fastbootStatusEl.innerHTML = `<span class="dot"></span>${env.fastboot_available ? "Fastboot Ready" : "Fastboot N/A"}`;
         fastbootStatusEl.className = env.fastboot_available ? "pill pill-ok" : "pill pill-muted";
+        if (iosStatusEl) {
+          iosStatusEl.innerHTML = `<span class="dot"></span>${env.ios_available ? "iOS Ready" : "iOS N/A"}`;
+          iosStatusEl.className = env.ios_available ? "pill pill-ok" : "pill pill-muted";
+        }
         return;
       }
     }
@@ -153,6 +158,10 @@ async function checkEnvironment() {
 
     fastbootStatusEl.innerHTML = `<span class="dot"></span>${env.fastboot_available ? "Fastboot Ready" : "Fastboot N/A"}`;
     fastbootStatusEl.className = env.fastboot_available ? "pill pill-ok" : "pill pill-muted";
+    if (iosStatusEl) {
+      iosStatusEl.innerHTML = `<span class="dot"></span>${env.ios_available ? "iOS Ready" : "iOS N/A"}`;
+      iosStatusEl.className = env.ios_available ? "pill pill-ok" : "pill pill-muted";
+    }
   } catch {
     adbStatusEl.textContent = "Server Error";
     adbStatusEl.className = "pill pill-warn";

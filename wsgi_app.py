@@ -34,6 +34,7 @@ from database import (
     list_reports_for_user,
     list_shops,
     save_report,
+    update_firmware,
     update_remote_session,
     update_shop_user,
 )
@@ -396,6 +397,29 @@ def application(environ: dict[str, Any], start_response: Callable) -> list[bytes
                 new_password=data.get("new_password"),
             )
             return _json_response(start_response, {"ok": True, "shop": shop})
+        except Exception as exc:
+            return _json_response(start_response, {"ok": False, "error": str(exc)}, 400)
+
+    if method == "PATCH" and path == "/api/admin/firmwares":
+        _, err = require_auth(admin_only=True)
+        if err:
+            return err
+        data = _read_json(environ)
+        if data is None:
+            return _json_response(start_response, {"ok": False, "error": "Invalid JSON body"}, 400)
+        try:
+            fw = update_firmware(
+                fw_id=int(data.get("id", 0)),
+                brand=str(data.get("brand", "")),
+                model=str(data.get("model", "")),
+                download_url=str(data.get("download_url", "")),
+                version=str(data.get("version", "")),
+                mode=str(data.get("mode", "sideload")),
+                partition=str(data.get("partition", "")),
+                file_size=str(data.get("file_size", "")),
+                notes=str(data.get("notes", "")),
+            )
+            return _json_response(start_response, {"ok": True, "firmware": fw})
         except Exception as exc:
             return _json_response(start_response, {"ok": False, "error": str(exc)}, 400)
 

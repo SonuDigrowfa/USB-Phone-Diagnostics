@@ -494,3 +494,48 @@ def delete_firmware(fw_id: int) -> None:
     """Delete a firmware entry by ID."""
     with _connect() as conn:
         conn.execute("DELETE FROM firmwares WHERE id = ?", (fw_id,))
+
+
+def update_firmware(
+    fw_id: int,
+    brand: str,
+    model: str,
+    download_url: str,
+    version: str = "",
+    mode: str = "sideload",
+    partition: str = "",
+    file_size: str = "",
+    notes: str = "",
+) -> dict[str, Any]:
+    """Update an existing firmware catalog entry."""
+    clean_brand = brand.strip()
+    clean_model = model.strip()
+    clean_url = download_url.strip()
+    if not clean_brand or not clean_model or not clean_url:
+        raise ValueError("Brand, model, and download URL are required.")
+    if not (clean_url.startswith("http://") or clean_url.startswith("https://")):
+        raise ValueError("Download URL must start with http:// or https://")
+    with _connect() as conn:
+        conn.execute(
+            """
+            UPDATE firmwares
+            SET brand = ?, model = ?, version = ?, mode = ?, partition = ?,
+                download_url = ?, file_size = ?, notes = ?
+            WHERE id = ?
+            """,
+            (
+                clean_brand,
+                clean_model,
+                version.strip(),
+                mode.strip() or "sideload",
+                partition.strip(),
+                clean_url,
+                file_size.strip(),
+                notes.strip(),
+                fw_id,
+            ),
+        )
+        row = conn.execute("SELECT * FROM firmwares WHERE id = ?", (fw_id,)).fetchone()
+        if not row:
+            raise ValueError("Firmware not found.")
+        return dict(row)

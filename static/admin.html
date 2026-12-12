@@ -228,8 +228,9 @@
             <label for="fw-notes">Notes / Instructions</label>
             <input id="fw-notes" class="input" type="text" placeholder="e.g. Official OTA zip, flash via Recovery ADB sideload" />
           </div>
-          <div class="field" style="display:flex; align-items:flex-end;">
-            <button type="submit" class="btn btn-primary" style="width:100%;">+ Add Firmware</button>
+          <div class="field" style="display:flex; align-items:flex-end; gap:0.5rem;">
+            <button id="fw-submit-btn" type="submit" class="btn btn-primary" style="flex:1;">+ Add Firmware</button>
+            <button id="fw-cancel-edit-btn" type="button" class="btn btn-secondary hidden">Cancel</button>
           </div>
         </div>
       </form>
@@ -260,6 +261,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script src="/admin.js?v=3"></script>
+  <script src="/admin.js?v=4"></script>
 </body>
 </html>

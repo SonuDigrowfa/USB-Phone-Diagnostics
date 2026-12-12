@@ -221,7 +221,20 @@ document.getElementById("logout-btn").addEventListener("click", async () => {
 // Firmware Catalog Management
 const fwTbody = document.getElementById("fw-tbody");
 const fwSearchEl = document.getElementById("fw-search");
+const fwForm = document.getElementById("create-fw-form");
+const fwSubmitBtn = document.getElementById("fw-submit-btn");
+const fwCancelEditBtn = document.getElementById("fw-cancel-edit-btn");
 let allFirmwares = [];
+let editingFwId = null;
+
+function resetFirmwareForm() {
+  editingFwId = null;
+  fwForm.reset();
+  fwSubmitBtn.textContent = "+ Add Firmware";
+  fwCancelEditBtn.classList.add("hidden");
+}
+
+fwCancelEditBtn.addEventListener("click", resetFirmwareForm);
 
 async function loadFirmwares() {
   const res = await fetch("/api/firmwares");
@@ -275,6 +288,27 @@ function renderFirmwares() {
     tdLink.appendChild(a);
 
     const tdAct = document.createElement("td");
+    const actRow = document.createElement("div");
+    actRow.className = "btn-row";
+
+    const editBtn = document.createElement("button");
+    editBtn.className = "btn btn-secondary btn-xs";
+    editBtn.textContent = "Edit";
+    editBtn.addEventListener("click", () => {
+      editingFwId = fw.id;
+      document.getElementById("fw-brand").value = fw.brand || "";
+      document.getElementById("fw-model").value = fw.model || "";
+      document.getElementById("fw-version").value = fw.version || "";
+      document.getElementById("fw-mode").value = fw.mode || "sideload";
+      document.getElementById("fw-partition").value = fw.partition || "";
+      document.getElementById("fw-size").value = fw.file_size || "";
+      document.getElementById("fw-url").value = fw.download_url || "";
+      document.getElementById("fw-notes").value = fw.notes || "";
+      fwSubmitBtn.textContent = "Save Changes";
+      fwCancelEditBtn.classList.remove("hidden");
+      fwForm.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+
     const delBtn = document.createElement("button");
     delBtn.className = "btn btn-secondary btn-xs";
     delBtn.style.color = "#fca5a5";
@@ -284,20 +318,22 @@ function renderFirmwares() {
       const r = await fetch(`/api/admin/firmwares?id=${fw.id}`, { method: "DELETE" });
       const d = await r.json();
       if (d.ok) {
+        if (editingFwId === fw.id) resetFirmwareForm();
         showToast("Firmware deleted");
         loadFirmwares();
       } else {
         showToast(d.error || "Delete failed");
       }
     });
-    tdAct.appendChild(delBtn);
+    actRow.append(editBtn, delBtn);
+    tdAct.appendChild(actRow);
 
     tr.append(tdModel, tdVer, tdMode, tdSize, tdLink, tdAct);
     fwTbody.appendChild(tr);
   });
 }
 
-document.getElementById("create-fw-form").addEventListener("submit", async (e) => {
+fwForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   const payload = {
     brand: document.getElementById("fw-brand").value,
@@ -309,18 +345,21 @@ document.getElementById("create-fw-form").addEventListener("submit", async (e) =
     download_url: document.getElementById("fw-url").value,
     notes: document.getElementById("fw-notes").value,
   };
+  const isEdit = editingFwId !== null;
+  if (isEdit) payload.id = editingFwId;
+
   const res = await fetch("/api/admin/firmwares", {
-    method: "POST",
+    method: isEdit ? "PATCH" : "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
   const data = await res.json();
   if (!data.ok) {
-    showToast(data.error || "Failed to add firmware");
+    showToast(data.error || "Failed to save firmware");
     return;
   }
-  e.target.reset();
-  showToast(`Firmware '${data.firmware.brand} ${data.firmware.model}' added!`);
+  resetFirmwareForm();
+  showToast(isEdit ? `Firmware '${data.firmware.brand} ${data.firmware.model}' updated!` : `Firmware '${data.firmware.brand} ${data.firmware.model}' added!`);
   loadFirmwares();
 });
 
